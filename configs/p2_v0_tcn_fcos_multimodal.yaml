@@ -1,0 +1,177 @@
+experiment:
+  name: p2_v0_tcn_fcos_multimodal
+  objective: cost_insensitive_detection_classification_proof
+  date: 2026-06-09
+
+paths:
+  sanity_source_data_dir: ../P1/yolo_dataset_v3
+  hard_source_data_dir: ../P1/yolo_dataset_Particles2SNR_F_c1_4class_lim10_trainval
+  background_source_dir: ../P0/data/Noise
+  sanity_feature_cache: data/p2_v3_multimodal_sanity_v0
+  hard_feature_cache: data/p2_c1_multimodal_v0
+  output_dir: results/p2_v0_tcn_fcos_multimodal
+  ablation_output_dir: results/p2_v0_ablation
+
+data:
+  sampling_frequency_hz: 2000000
+  input_length: 16384
+  known_classes:
+    - 2um
+    - 4um
+    - 10um
+  ambiguous_class: unclear
+  ambiguous_policy: localize_but_mask_class_loss
+  background_policy:
+    enabled: true
+    empty_label_files: true
+    split_by_source_identity: true
+    target_fraction_of_train: 0.20
+  audit:
+    mode: strict
+    fail_on_missing_files: true
+    fail_on_invalid_labels: true
+    fail_on_split_leakage: true
+
+features:
+  cache_dtype: float32
+  cache_shape: CxL
+  normalization: train_split_channel_zscore
+  channels:
+    - name: signal_z
+      source: dataset_signal
+    - name: signal_clip_z
+      source: dataset_signal
+      clip_sigma: 6.0
+    - name: hilbert_envelope_z
+      source: analytic_signal_abs
+    - name: log_hilbert_envelope_z
+      source: log_analytic_signal_abs
+      epsilon: 1.0e-6
+    - name: envelope_derivative_z
+      source: first_difference_hilbert_envelope
+    - name: stft_band_energy_5_10k_z
+      source: stft_band_energy
+      low_hz: 5000
+      high_hz: 10000
+    - name: stft_band_energy_10_20k_z
+      source: stft_band_energy
+      low_hz: 10000
+      high_hz: 20000
+    - name: stft_band_energy_20_40k_z
+      source: stft_band_energy
+      low_hz: 20000
+      high_hz: 40000
+    - name: stft_band_energy_40_80k_z
+      source: stft_band_energy
+      low_hz: 40000
+      high_hz: 80000
+    - name: stft_band_energy_80_120k_z
+      source: stft_band_energy
+      low_hz: 80000
+      high_hz: 120000
+    - name: spectral_centroid_z
+      source: local_stft_centroid
+    - name: spectral_bandwidth_z
+      source: local_stft_bandwidth
+  stft:
+    n_fft: 512
+    hop_length: 64
+    window: hann
+    align_to_input_length: linear_interpolate
+
+model:
+  task: detection
+  backbone: tcn1d
+  head: fcos
+  use_fpn: true
+  input_adapter:
+    enabled: true
+    out_channels: 32
+    kernel_size: 1
+    norm: batchnorm
+    activation: relu
+  tcn:
+    target_backbone_params: 500000
+    final_stride: 32
+    kernel_size: 3
+    dropout: 0.10
+  loss:
+    classification_mask_for_ambiguous: true
+    lambda_cls: 0.5
+    lambda_bbox: 1.0
+    lambda_ctr: 1.0
+
+training:
+  optimizer: adamw
+  lr: 0.002
+  weight_decay: 0.0001
+  scheduler: cosine
+  grad_clip_norm: 1.0
+  batch_size: 16
+  num_workers: 2
+  amp: true
+  amp_dtype: bf16
+  stages:
+    sanity_smoke:
+      dataset: sanity_feature_cache
+      seeds: [42]
+      epochs: 10
+    sanity_full:
+      dataset: sanity_feature_cache
+      seeds: [42]
+      epochs: 50
+    hard_single_seed:
+      dataset: hard_feature_cache
+      seeds: [42]
+      epochs: 50
+    hard_proof:
+      dataset: hard_feature_cache
+      seeds: [42, 123, 7]
+      epochs: 100
+
+ablations:
+  - name: raw_bandpass_only
+    channels:
+      - signal_z
+  - name: raw_plus_hilbert
+    channels:
+      - signal_z
+      - hilbert_envelope_z
+      - log_hilbert_envelope_z
+      - envelope_derivative_z
+  - name: raw_hilbert_stft_bands
+    channels:
+      - signal_z
+      - hilbert_envelope_z
+      - log_hilbert_envelope_z
+      - envelope_derivative_z
+      - stft_band_energy_5_10k_z
+      - stft_band_energy_10_20k_z
+      - stft_band_energy_20_40k_z
+      - stft_band_energy_40_80k_z
+      - stft_band_energy_80_120k_z
+  - name: full
+    channels: all
+
+metrics:
+  primary:
+    - known_class_mAP@0.5
+    - known_class_mAP@[0.5:0.95]
+    - class_agnostic_event_AP@0.5
+    - class_agnostic_event_recall
+    - background_false_positive_rate
+  diagnostics:
+    - per_class_AP@0.5
+    - macro_f1
+    - micro_f1
+    - collar_f1
+    - tide
+    - duration_binned_AP
+    - snr_binned_AP
+
+acceptance:
+  sanity_mAP50_min: 0.85
+  hard_known_class_mAP50_min: 0.74
+  multimodal_delta_mAP50_min: 0.05
+  class_agnostic_event_recall_min: 0.85
+  background_false_positive_rate_max: 0.05

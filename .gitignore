@@ -1,0 +1,14 @@
+__pycache__/
+.pytest_cache/
+*.py[cod]
+
+# Generated P2 datasets, checkpoints, and reports.
+data/
+results/
+_artifacts/
+*.pth
+*.pdf
+
+# Local experiment scratch.
+*.log
+*.tmp
