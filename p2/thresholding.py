@@ -11,15 +11,15 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader, Dataset
 
-from P2.p2.bootstrap import ensure_p1_on_path
+from p2.bootstrap import ensure_p1_on_path
 
 ensure_p1_on_path()
 
 from detseg.metrics import decode_fcos_predictions
-from P2.p2.dataset import P2MultimodalDataset, p2_collate
-from P2.p2.cache import _config_from_yaml, _load_signal
-from P2.p2.features import compute_features
-from P2.p2.modeling import (
+from p2.dataset import P2MultimodalDataset, p2_collate
+from p2.cache import _config_from_yaml, _load_signal
+from p2.features import compute_features
+from p2.modeling import (
     apply_event_aux_score,
     apply_event_class_aux_score,
     build_model,

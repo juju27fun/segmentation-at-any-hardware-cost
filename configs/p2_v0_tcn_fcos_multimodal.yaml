@@ -4,9 +4,9 @@ experiment:
   date: 2026-06-09
 
 paths:
-  sanity_source_data_dir: ../P1/yolo_dataset_v3
-  hard_source_data_dir: ../P0/data/processed/dataset_Particles2SNR_F_dual_clean_candidate_c1_yolo_trainval
-  background_source_dir: ../P0/data/processed/Noise
+  sanity_source_data_dir: datasets/processed/yolo-v3/v1
+  hard_source_data_dir: ../datasets/processed/particles2snr-f-dual-clean-c1-yolo-3class/v1
+  background_source_dir: ../datasets/processed/noise/v1
   sanity_feature_cache: data/p2_v3_multimodal_sanity_dual_clean_candidate_v0
   hard_feature_cache: data/p2_c1_multimodal_dual_clean_candidate_v0
   output_dir: results/p2_v0_tcn_fcos_multimodal

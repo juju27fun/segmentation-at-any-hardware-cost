@@ -17,12 +17,9 @@ dependencies = [
 [project.optional-dependencies]
 test = ["pytest"]
 
-[tool.setuptools]
-packages = ["P2", "P2.p2"]
-
-[tool.setuptools.package-dir]
-P2 = "."
+[tool.setuptools.packages.find]
+include = ["p2*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = [".."]
+pythonpath = ["."]

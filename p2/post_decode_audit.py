@@ -15,13 +15,13 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-from P2.p2.bootstrap import ensure_p1_on_path
+from p2.bootstrap import ensure_p1_on_path
 
 ensure_p1_on_path()
 
 from detseg.metrics.decode import nms_1d
-from P2.p2.dataset import P2MultimodalDataset, p2_collate
-from P2.p2.modeling import build_model, select_channels
+from p2.dataset import P2MultimodalDataset, p2_collate
+from p2.modeling import build_model, select_channels
 
 
 CLASS_NAMES = ("2um", "4um", "10um")

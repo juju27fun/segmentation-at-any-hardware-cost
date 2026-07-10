@@ -2,14 +2,14 @@
 
 ## Reference Dataset
 
-Reference source: `P0/data/processed/dataset_Particles2SNR_F_dual_clean_candidate_c1_yolo_trainval`.
+Reference source: `datasets/processed/particles2snr-f-dual-clean-c1-yolo-3class/v1`.
 
 Classes: `2um`, `4um`, `10um`.
 
 Reference split counts: train `1848`, val `462`, test `578`.
 
 Latest pfcalcul working cache:
-`P2/data/p2_c1_multimodal_jupyter_gain_composition_strong_v0`.
+`datasets/interim/segmentation-at-any-hardware-cost/p2_c1_multimodal_jupyter_gain_composition_strong_v0`.
 
 ## What Was Tested
 
@@ -34,7 +34,7 @@ Long-event / decode diagnostics:
 
 Class-disambiguation confirmation:
 - Candidate: `w005_class_none`.
-- Remote run: `P2/results/p2_jupyter_rtxpro_w005_class_none_confirm`.
+- Remote run: `artifacts/segmentation-at-any-hardware-cost/p2_jupyter_rtxpro_w005_class_none_confirm`.
 - Hardware: pfcalcul Jupyter RTX PRO.
 - Seeds: `7`, `42`, `123`, `11`, `99`.
 

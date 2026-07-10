@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from P2.summarize_p2_detector_hardbg_decision import summarize
+from scripts.summarization.summarize_p2_detector_hardbg_decision import summarize
 
 
 def _write_json(path: Path, data):

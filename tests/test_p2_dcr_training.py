@@ -1,7 +1,7 @@
 import numpy as np
 
-from P2.p2.dcr import BACKGROUND_CLASS
-from P2.train_p2_dcr_classifier import _event_weights, _sampler_weights
+from p2.dcr import BACKGROUND_CLASS
+from scripts.training.train_p2_dcr_classifier import _event_weights, _sampler_weights
 
 
 def test_event_weights_support_background_multiplier():

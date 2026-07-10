@@ -2,7 +2,7 @@ import argparse
 import json
 from pathlib import Path
 
-from P2.summarize_p2_dcr_tuning import summarize
+from scripts.summarization.summarize_p2_dcr_tuning import summarize
 
 
 def _write_diag(

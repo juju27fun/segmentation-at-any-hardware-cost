@@ -3,8 +3,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from P2.p2.dataset import load_label_file
-from P2.p2.features import FeatureConfig, compute_features
+from p2.dataset import load_label_file
+from p2.features import FeatureConfig, compute_features
 
 
 def test_compute_features_shape_and_finite():

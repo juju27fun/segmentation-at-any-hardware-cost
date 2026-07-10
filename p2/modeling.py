@@ -10,8 +10,8 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from P2.p2.dataset import P2MultimodalDataset, load_label_file
-from P2.p2.bootstrap import ensure_p1_on_path
+from p2.dataset import P2MultimodalDataset, load_label_file
+from p2.bootstrap import ensure_p1_on_path
 
 ensure_p1_on_path()
 

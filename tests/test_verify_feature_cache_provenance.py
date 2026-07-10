@@ -10,7 +10,7 @@ import yaml
 
 
 def load_module():
-    path = Path("P2/verify_feature_cache.py")
+    path = Path("segmentation-at-any-hardware-cost/scripts/data/verify_feature_cache.py")
     spec = importlib.util.spec_from_file_location("verify_feature_cache", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)

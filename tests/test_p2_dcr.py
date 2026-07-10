@@ -1,7 +1,7 @@
 import numpy as np
 import torch
 
-from P2.p2.dcr import (
+from p2.dcr import (
     BACKGROUND_CLASS,
     IGNORE_LABEL,
     P2DCRDataset,

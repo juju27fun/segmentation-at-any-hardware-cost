@@ -1,10 +1,10 @@
-from P2.p2.bootstrap import ensure_p1_on_path
+from p2.bootstrap import ensure_p1_on_path
 
 ensure_p1_on_path()
 
-from P2.p2.calibration import choose_threshold
-from P2.p2.modeling import apply_event_aux_score
-from P2.p2.thresholding import (
+from p2.calibration import choose_threshold
+from p2.modeling import apply_event_aux_score
+from p2.thresholding import (
     event_recall_at_iou,
     filter_preds,
     filter_preds_by_duration,

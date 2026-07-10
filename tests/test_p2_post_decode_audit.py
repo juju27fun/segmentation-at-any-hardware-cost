@@ -1,4 +1,4 @@
-from P2.p2.post_decode_audit import Candidate, GroundTruth, classify_gt_failure, duration_label
+from p2.post_decode_audit import Candidate, GroundTruth, classify_gt_failure, duration_label
 
 
 def _gt():

@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from P2.p2.bootstrap import ensure_p1_on_path
+from p2.bootstrap import ensure_p1_on_path
 
 ensure_p1_on_path()
 
 from detseg.metrics import compute_map1d
-from P2.p2.thresholding import (
+from p2.thresholding import (
     class_agnostic_preds,
     event_recall_at_iou,
     filter_preds,

@@ -17,21 +17,21 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset
 
-from P2.p2.bootstrap import ensure_p1_on_path
+from p2.bootstrap import ensure_p1_on_path
 
 ensure_p1_on_path()
 
 from detseg.metrics import compute_map1d, decode_fcos_predictions, nms_1d
 
-from P2.p2.dataset import P2MultimodalDataset, p2_collate
-from P2.p2.diagnostics import CLASS_NAMES, build_diagnostic_report
-from P2.p2.modeling import (
+from p2.dataset import P2MultimodalDataset, p2_collate
+from p2.diagnostics import CLASS_NAMES, build_diagnostic_report
+from p2.modeling import (
     apply_event_aux_score,
     apply_event_class_aux_score,
     build_model,
     select_channels,
 )
-from P2.p2.thresholding import class_agnostic_preds
+from p2.thresholding import class_agnostic_preds
 
 
 BACKGROUND_CLASS = 3

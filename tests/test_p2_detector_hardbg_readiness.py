@@ -1,7 +1,7 @@
 import csv
 from pathlib import Path
 
-from P2.audit_p2_detector_hardbg_readiness import (
+from scripts.audit.audit_p2_detector_hardbg_readiness import (
     REQUIRED_FILES,
     audit,
     _max_fp_for_upper_bound,
@@ -30,7 +30,7 @@ def test_detector_hardbg_readiness_passes_with_required_contract(tmp_path):
 
     report = audit(
         tmp_path,
-        output_dir=Path("P2/results/out"),
+        output_dir=Path("artifacts/segmentation-at-any-hardware-cost/out"),
         stress_manifest=stress_manifest,
         hard_source=hard_source,
         background_source=background_source,

@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 
-from P2.p2.bootstrap import ensure_p1_on_path
+from p2.bootstrap import ensure_p1_on_path
 
 ensure_p1_on_path()
 
@@ -21,8 +21,8 @@ from detseg.metrics.pr_curves import compute_confusion_at_threshold, compute_pr_
 from detseg.metrics.scale_analysis import collect_scale_metrics
 from detseg.metrics.tide import compute_tide
 
-from P2.p2.calibration import metrics_at, metrics_at_duration_thresholds
-from P2.p2.thresholding import (
+from p2.calibration import metrics_at, metrics_at_duration_thresholds
+from p2.thresholding import (
     class_agnostic_preds,
     filter_preds,
     filter_preds_by_duration,

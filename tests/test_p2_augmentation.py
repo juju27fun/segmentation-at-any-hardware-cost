@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from P2.p2.augmentation import (
+from p2.augmentation import (
     RawSignalAugmenter,
     clip_labels,
     estimate_snr_db,
@@ -18,8 +18,8 @@ from P2.p2.augmentation import (
     stable_seed,
     validate_labels,
 )
-from P2.p2.cache import build_cache
-from P2.validate_p2_feature_cache_provenance import validate_cache_provenance
+from p2.cache import build_cache
+from scripts.data.validate_p2_feature_cache_provenance import validate_cache_provenance
 
 
 def test_clip_labels_shifts_clips_and_counts():

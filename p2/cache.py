@@ -30,14 +30,14 @@ from typing import Iterable
 
 import numpy as np
 
-from P2.p2.augmentation import (
+from p2.augmentation import (
     RawSignalAugmenter,
     extract_event_snippets,
     load_yolo_labels,
     validate_labels,
     write_yolo_labels,
 )
-from P2.p2.features import FeatureConfig, RunningStats, compute_features
+from p2.features import FeatureConfig, RunningStats, compute_features
 
 try:
     import yaml
@@ -469,7 +469,7 @@ def _write_dataset_yaml(output: Path, args: argparse.Namespace, cfg: FeatureConf
             "source_dataset": str(Path(args.source).resolve()),
             "background_source": str(Path(args.background_source).resolve()) if args.background_source else None,
             "background_fraction": float(args.background_fraction),
-            "builder": "P2/build_feature_cache.py",
+            "builder": "segmentation-at-any-hardware-cost/scripts/data/build_feature_cache.py",
             "augmentation_config": str(Path(args.augmentation_config).resolve()) if getattr(args, "augmentation_config", None) else None,
             "augmentation_seed": int(getattr(args, "augmentation_seed", 42)),
             "augmentation_variants_per_sample": int(getattr(args, "augmentation_variants_per_sample", 0) or 0),
@@ -483,7 +483,7 @@ def _write_dataset_yaml(output: Path, args: argparse.Namespace, cfg: FeatureConf
         "audit_results": {
             "feature_cache_build": {
                 "status": "generated_not_verified",
-                "note": "Run P2/verify_feature_cache.py to populate verification status.",
+                "note": "Run segmentation-at-any-hardware-cost/scripts/data/verify_feature_cache.py to populate verification status.",
             }
         },
     }

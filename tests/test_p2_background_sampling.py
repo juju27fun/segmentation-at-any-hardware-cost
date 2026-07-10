@@ -1,4 +1,4 @@
-from P2.train_p2_detection import _is_background_row
+from scripts.training.train_p2_detection import _is_background_row
 
 
 def test_background_sampling_includes_augmented_background_rows() -> None:

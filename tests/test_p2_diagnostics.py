@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 
-from P2.p2.diagnostics import build_diagnostic_report, choose_run_threshold, dominant_failure
-from P2.summarize_p2_evidence_gate import summarize
+from p2.diagnostics import build_diagnostic_report, choose_run_threshold, dominant_failure
+from scripts.summarization.summarize_p2_evidence_gate import summarize
 
 
 def _collected_fixture():
@@ -95,8 +95,8 @@ def test_gate_summary_requires_diagnostics(tmp_path, monkeypatch):
     (output / "leaderboard.md").write_text("# x\n", encoding="utf-8")
     _write_json(gate / "source_v3_preflight.json", {"status": "pass"})
     _write_json(gate / "source_c1_preflight.json", {"status": "pass"})
-    _write_json(Path("P2/data/p2_v3_multimodal_sanity_dual_clean_candidate_v0/feature_cache_audit.json"), {"status": "pass"})
-    _write_json(Path("P2/data/p2_c1_multimodal_dual_clean_candidate_v0/feature_cache_audit.json"), {"status": "pass"})
+    _write_json(Path("datasets/interim/segmentation-at-any-hardware-cost/p2_v3_multimodal_sanity_dual_clean_candidate_v0/feature_cache_audit.json"), {"status": "pass"})
+    _write_json(Path("datasets/interim/segmentation-at-any-hardware-cost/p2_c1_multimodal_dual_clean_candidate_v0/feature_cache_audit.json"), {"status": "pass"})
 
     report = summarize(output, gate, "_fpr005")
 

@@ -105,7 +105,7 @@ Initial parameter ideas:
 
 Candidate transforms:
 
-- mix real no-event noise from `P0/data/processed/Noise`;
+- mix real no-event noise from `datasets/processed/noise/v1`;
 - target-SNR scaling of event windows;
 - easy-to-hard SNR curriculum;
 - hard negative sampling from background windows with detector-like artifacts.
@@ -654,7 +654,7 @@ Purpose:
 Suggested run:
 
 ```bash
-P2_ALLOW_CPU=1 EPOCHS=1 SEEDS="42" bash P2/run_p2_hard_c1_ablation.sh
+P2_ALLOW_CPU=1 EPOCHS=1 SEEDS="42" bash segmentation-at-any-hardware-cost/scripts/experiments/run_p2_hard_c1_ablation.sh
 ```
 
 Use only for code validation, not performance claims.
@@ -691,13 +691,13 @@ Decision rule:
 Before the full gate, run the required GPU preflight:
 
 ```bash
-PYTHONPATH=. P0/venv/bin/python P2/check_gpu_access.py --require-cuda
+PYTHONPATH=. .venv/bin/python segmentation-at-any-hardware-cost/scripts/audit/check_gpu_access.py --require-cuda
 ```
 
 Then run from the repository root:
 
 ```bash
-bash P2/run_p2_evidence_gate.sh
+bash segmentation-at-any-hardware-cost/scripts/experiments/run_p2_evidence_gate.sh
 ```
 
 ## Metrics to Track
@@ -799,11 +799,11 @@ Implemented first pass (2026-07-06):
   SNR/noise invariants, event paste labels, configured augmenter execution, and
   an end-to-end augmented cache build.
 - Stage 1 validation completed on the now-deleted local smoke cache
-  `P2/data/p2_c1_aug_all_tracks_coverage_smoke`: `verify_feature_cache.py`
+  `datasets/interim/segmentation-at-any-hardware-cost/p2_c1_aug_all_tracks_coverage_smoke`: `verify_feature_cache.py`
   passed on 200 rows, invalid labels = 0, nonfinite signals = 0, and all
   implemented families applied at least once.
 - Short bounded hard-C1 screening completed under
-  `P2/results/p2_aug_short_screening`. Summary artifacts:
+  `artifacts/segmentation-at-any-hardware-cost/p2_aug_short_screening`. Summary artifacts:
   `augmentation_screening_summary.json` and
   `augmentation_screening_summary.md`.
 - Screening used `--max-per-split 128`, one augmented train variant per source
@@ -811,15 +811,15 @@ Implemented first pass (2026-07-06):
   scale-ordinal regularization, and event auxiliary product scoring. This is a
   directional screen, not evidence-gate proof.
 - Stage 3 bounded candidate refinement completed under
-  `P2/results/p2_aug_stage3_screening`. Summary artifacts:
+  `artifacts/segmentation-at-any-hardware-cost/p2_aug_stage3_screening`. Summary artifacts:
   `augmentation_stage3_summary.json`, `augmentation_stage3_summary.md`, and
   per-run diagnostics under `diagnostics/`.
 - Stage 3 compared baseline, B+C (`gain_noise`), C+low E
   (`gain_duration_low`), C+low F (`gain_frequency_low`), and C+strong D
   (`gain_composition_strong`) over seeds 42/123 and 3 epochs.
 - Stage 3 caches were built from
-  `P0/data/processed/dataset_Particles2SNR_F_dual_clean_candidate_c1_yolo_trainval` with
-  `P0/data/processed/Noise`, `--max-per-split 128`, and verified with
+  `datasets/processed/particles2snr-f-dual-clean-c1-yolo-3class/v1` with
+  `datasets/processed/noise/v1`, `--max-per-split 128`, and verified with
   `verify_feature_cache.py`: all five caches passed with 0 errors and
   0 warnings.
 - Stage 3 augmentation audits all had invalid labels = 0 and nonfinite signals
@@ -831,7 +831,7 @@ Implemented first pass (2026-07-06):
   gap, and very-long mAP versus baseline, but both regressed background FPR.
   `gain_noise` did not improve mAP and had seed-specific FPR failure.
 - Fixed-FPR Stage 3 calibration completed under
-  `P2/results/p2_aug_stage3_screening`. Calibration artifacts:
+  `artifacts/segmentation-at-any-hardware-cost/p2_aug_stage3_screening`. Calibration artifacts:
   `calibrated_thresholds_stage3_fpr005.{json,csv,md}`, calibrated diagnostics
   under `diagnostics/`, and aggregate
   `augmentation_calibration_summary.{json,csv,md}`.
@@ -863,7 +863,7 @@ Implemented first pass (2026-07-06):
   augmentation/training recipe still suppresses too many true events at the
   gate target.
 - Missed/very-long recovery screen completed under
-  `P2/results/p2_missed_long_recovery_screen`. The screen compared the
+  `artifacts/segmentation-at-any-hardware-cost/p2_missed_long_recovery_screen`. The screen compared the
   `gain_composition_strong` reference against weaker event-aux scoring
   (`w010`, `sqrt_product`, no score), duration-aware sampling
   (`--long-event-sample-weight 2.0`), predicted-duration-bin threshold
@@ -883,23 +883,23 @@ Implemented first pass (2026-07-06):
   `docs/P2_AUGMENTATION_NEGATIVE_RESULTS.md`.
 
 Current reference policy: new P2 cache builds should use
-`P0/data/processed/dataset_Particles2SNR_F_dual_clean_candidate_c1_yolo_trainval`
+`datasets/processed/particles2snr-f-dual-clean-c1-yolo-3class/v1`
 as the hard C1 source. Training should use the derived P2 feature cache
-`P2/data/p2_c1_multimodal_dual_clean_candidate_v0`; evidence-gate runs should
-use `P2/data/p2_c1_multimodal_dual_clean_candidate_gate_v0`. The old
+`datasets/interim/segmentation-at-any-hardware-cost/p2_c1_multimodal_dual_clean_candidate_v0`; evidence-gate runs should
+use `datasets/interim/segmentation-at-any-hardware-cost/p2_c1_multimodal_dual_clean_candidate_gate_v0`. The old
 gain-composition caches and results above are historical failed evidence, not
 active defaults.
 
 Example promoted candidate cache:
 
 ```bash
-PYTHONPATH=. P0/venv/bin/python P2/build_feature_cache.py \
-  --source P0/data/processed/dataset_Particles2SNR_F_dual_clean_candidate_c1_yolo_trainval \
-  --output P2/data/p2_c1_dual_clean_stage3_gain_composition_strong \
-  --config P2/configs/p2_v0_tcn_fcos_multimodal.yaml \
-  --background-source P0/data/processed/Noise \
+PYTHONPATH=. .venv/bin/python segmentation-at-any-hardware-cost/scripts/data/build_feature_cache.py \
+  --source datasets/processed/particles2snr-f-dual-clean-c1-yolo-3class/v1 \
+  --output datasets/interim/segmentation-at-any-hardware-cost/p2_c1_dual_clean_stage3_gain_composition_strong \
+  --config segmentation-at-any-hardware-cost/configs/p2_v0_tcn_fcos_multimodal.yaml \
+  --background-source datasets/processed/noise/v1 \
   --background-fraction 0.20 \
-  --augmentation-config P2/configs/p2_augmentation_gain_composition_strong_candidate.yaml \
+  --augmentation-config segmentation-at-any-hardware-cost/configs/p2_augmentation_gain_composition_strong_candidate.yaml \
   --augmentation-variants-per-sample 1 \
   --augmentation-seed 42 \
   --visual-audit-samples 12 \

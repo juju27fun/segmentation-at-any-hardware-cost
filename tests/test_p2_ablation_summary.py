@@ -2,15 +2,15 @@ import csv
 import json
 from pathlib import Path
 
-from P2.inspect_p2_long_event_handling import inspect
-from P2.summarize_p2_augmentation_calibration import summarize as summarize_augmentation_calibration
-from P2.summarize_p2_augmentation_screening import summarize as summarize_augmentation_screening
-from P2.summarize_p2_augmentation_screening import _run_parts
-from P2.summarize_p2_class_disambiguation_tuning import summarize as summarize_class_disambiguation
-from P2.summarize_p2_class_disambiguation_tuning import _weight_label
-from P2.summarize_p2_event_gate_tuning import select_stage_a_modes
-from P2.summarize_p2_evidence_gate import _dominant_blocker
-from P2.summarize_p2_hard_c1_ablation import infer_component_diagnosis, summarize
+from scripts.audit.inspect_p2_long_event_handling import inspect
+from scripts.summarization.summarize_p2_augmentation_calibration import summarize as summarize_augmentation_calibration
+from scripts.summarization.summarize_p2_augmentation_screening import summarize as summarize_augmentation_screening
+from scripts.summarization.summarize_p2_augmentation_screening import _run_parts
+from scripts.summarization.summarize_p2_class_disambiguation_tuning import summarize as summarize_class_disambiguation
+from scripts.summarization.summarize_p2_class_disambiguation_tuning import _weight_label
+from scripts.summarization.summarize_p2_event_gate_tuning import select_stage_a_modes
+from scripts.summarization.summarize_p2_evidence_gate import _dominant_blocker
+from scripts.summarization.summarize_p2_hard_c1_ablation import infer_component_diagnosis, summarize
 
 
 def test_ablation_diagnosis_flags_multimodal_underperformance():
@@ -91,7 +91,33 @@ def test_long_event_inspection_reports_level_eligibility(tmp_path):
     assert rows["2um"]["width_p50"] == 100.0
     assert rows["4um"]["width_p50"] == 200.0
     assert rows["10um"]["width_p50"] == 400.0
+    # The narrowest overlapping interval wins at shared locations; the audit
+    # must expose the resulting displacement rather than only zero-positive GTs.
+    wide_event = next(
+        row
+        for row in report["assignment_events"]
+        if row["class_name"] == "10um"
+    )
+    assert wide_event["overlap_displaced_positive_points"] > 0
+    assert 0.0 <= wide_event["assignment_retention"] < 1.0
+    assert 0.0 <= wide_event["assigned_center_quality_mean"] <= 1.0
     assert json.loads(json.dumps(report))
+
+
+def test_long_event_inspection_can_filter_splits(tmp_path):
+    root = tmp_path / "cache"
+    _write_cache(root)
+
+    report = inspect(
+        root,
+        input_length=1000,
+        strides=[10, 20, 40],
+        range_multipliers=[2, 4],
+        splits={"train"},
+    )
+
+    assert report["splits"] == ["train"]
+    assert report["events"] == 3
 
 
 def test_event_gate_selection_prefers_accepted_stage_a_within_map_band():

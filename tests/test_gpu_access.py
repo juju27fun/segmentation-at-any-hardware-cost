@@ -1,4 +1,4 @@
-from P2.check_gpu_access import classify_gpu_access, guidance_message
+from scripts.audit.check_gpu_access import classify_gpu_access, guidance_message
 
 
 def test_gpu_access_classifies_cuda_ready():

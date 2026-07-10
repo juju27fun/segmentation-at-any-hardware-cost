@@ -1,6 +1,6 @@
 from copy import deepcopy
 
-from P2.validate_p2_source_preflight import validate_source_preflight
+from scripts.data.validate_p2_source_preflight import validate_source_preflight
 
 
 def _report() -> dict:

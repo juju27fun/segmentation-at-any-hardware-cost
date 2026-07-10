@@ -5,12 +5,12 @@ from __future__ import annotations
 import torch
 import torch.nn.functional as F
 
-from P2.p2.bootstrap import ensure_p1_on_path
+from p2.bootstrap import ensure_p1_on_path
 
 ensure_p1_on_path()
 
 from detseg.metrics import compute_map1d, decode_fcos_predictions
-from P2.p2.modeling import (
+from p2.modeling import (
     apply_event_aux_score,
     apply_event_class_aux_score,
     event_aux_metrics,

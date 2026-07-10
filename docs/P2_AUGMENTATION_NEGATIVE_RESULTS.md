@@ -3,10 +3,10 @@
 Date: 2026-07-07
 
 Reference data convention for future P2 work:
-`P0/data/processed/dataset_Particles2SNR_F_dual_clean_candidate_c1_yolo_trainval`
+`datasets/processed/particles2snr-f-dual-clean-c1-yolo-3class/v1`
 is the source of truth, while training and gate runs should consume derived
-P2 feature caches such as `P2/data/p2_c1_multimodal_dual_clean_candidate_v0`
-and `P2/data/p2_c1_multimodal_dual_clean_candidate_gate_v0`.
+P2 feature caches such as `datasets/interim/segmentation-at-any-hardware-cost/p2_c1_multimodal_dual_clean_candidate_v0`
+and `datasets/interim/segmentation-at-any-hardware-cost/p2_c1_multimodal_dual_clean_candidate_gate_v0`.
 The augmentation results below are retained as historical negative evidence;
 generated caches and checkpoints from non-reference datasets can be removed.
 

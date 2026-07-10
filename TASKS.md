@@ -2,17 +2,17 @@
 
 ## 1. Codebase Hygiene
 
-- [x] Quarantine generated `data/` and `results/` artifacts under `../P2_artifacts/legacy_snapshot/`.
+- [x] Move generated caches to `datasets/interim/segmentation-at-any-hardware-cost` and runs to `artifacts/segmentation-at-any-hardware-cost`.
 - [x] Add local ignore rules for generated caches, checkpoints, reports, and scratch outputs.
 - [x] Add a minimal dependency file for runtime and test setup.
 - [x] Split reusable feature, dataset, model, evaluation, threshold, and calibration helpers into `p2/`.
-- [x] Preserve existing CLI script paths and flags for compatibility.
+- [x] Group CLI scripts by purpose and remove the flat compatibility paths.
 - [x] Move historical README result tables into `docs/EXPERIMENT_LOG.md`.
 
 ## 2. Data Gate
 
-- [ ] Run strict audit on the sanity dataset `../P1/yolo_dataset_v3`.
-- [ ] Run strict or best-available audit on the hard C1 source dataset `P0/data/processed/dataset_Particles2SNR_F_dual_clean_candidate_c1_yolo_trainval`.
+- [ ] Run strict audit on `yolo-v3@v1`.
+- [ ] Run strict audit on `particles2snr-f-dual-clean-c1-yolo-4class@v1`.
 - [x] Confirm all split counts from files for the smoke cache path.
 - [x] Confirm class ids and isolate `unclear` as the ignore-class id in the P2 loader.
 - [x] Add background/no-event windows from real noise for the smoke cache path.
@@ -20,7 +20,7 @@
 
 ## 3. Feature Cache
 
-- [x] Build full training cache `P2/data/p2_c1_multimodal_dual_clean_candidate_v0` from the P0 source without mutating source datasets.
+- [x] Build full training cache `datasets/interim/segmentation-at-any-hardware-cost/p2_c1_multimodal_dual_clean_candidate_v0` from the P0 source without mutating source datasets.
 - [x] Cache channels as float32 arrays with shape `(C, L)`.
 - [x] Store train-channel normalization statistics.
 - [x] Store feature provenance and parameters in `dataset.yaml`.
