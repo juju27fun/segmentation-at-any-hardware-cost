@@ -1,0 +1,19 @@
+augmentation:
+  gain_offset_drift:
+    enabled: true
+    probability: 0.50
+    gain_range: [0.7, 1.4]
+    offset_std_fraction: 0.05
+    drift_amplitude_fraction: 0.05
+    min_period_fraction: 1.25
+  composition:
+    enabled: true
+    probability: 0.80
+    blend_fraction: 0.02
+    allow_existing_labels: false
+  duration:
+    enabled: true
+    probability: 0.20
+    global_stretch_range: [1.02, 1.12]
+    min_retained_fraction: 0.80
+    min_width_samples: 4

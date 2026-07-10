@@ -29,6 +29,7 @@ def _predictions_and_gts(
     num_classes,
     score_thresh,
     event_aux_score_mode,
+    event_aux_gate_threshold,
     event_class_aux_score_mode,
 ):
     model.eval()
@@ -54,7 +55,13 @@ def _predictions_and_gts(
                 num_classes=num_classes,
                 score_thresh=score_thresh,
             )
-            preds = apply_event_aux_score(preds, out, event_aux_score_mode, score_thresh)
+            preds = apply_event_aux_score(
+                preds,
+                out,
+                event_aux_score_mode,
+                score_thresh,
+                event_aux_gate_threshold,
+            )
             preds = apply_event_class_aux_score(preds, out, event_class_aux_score_mode, score_thresh)
             preds_all.extend(preds)
             for sample_preds, tgt in zip(preds, targets):
@@ -116,6 +123,7 @@ def _evaluate(
     score_thresh,
     event_aux_weight: float,
     event_aux_score_mode: str,
+    event_aux_gate_threshold: float,
     event_class_aux_weight: float,
     event_class_aux_score_mode: str,
     event_ordinal_aux_weight: float,
@@ -161,6 +169,7 @@ def _evaluate(
         num_classes,
         score_thresh,
         event_aux_score_mode,
+        event_aux_gate_threshold,
         event_class_aux_score_mode,
     )
     known_map = compute_map1d(

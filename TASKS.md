@@ -12,7 +12,7 @@
 ## 2. Data Gate
 
 - [ ] Run strict audit on the sanity dataset `../P1/yolo_dataset_v3`.
-- [ ] Run strict or best-available audit on the hard C1 dataset `../P1/yolo_dataset_Particles2SNR_F_c1_4class_lim10_trainval`.
+- [ ] Run strict or best-available audit on the hard C1 source dataset `P0/data/processed/dataset_Particles2SNR_F_dual_clean_candidate_c1_yolo_trainval`.
 - [x] Confirm all split counts from files for the smoke cache path.
 - [x] Confirm class ids and isolate `unclear` as the ignore-class id in the P2 loader.
 - [x] Add background/no-event windows from real noise for the smoke cache path.
@@ -20,7 +20,7 @@
 
 ## 3. Feature Cache
 
-- [x] Build full `P2/data/p2_c1_multimodal_v0` without mutating P1 datasets.
+- [x] Build full training cache `P2/data/p2_c1_multimodal_dual_clean_candidate_v0` from the P0 source without mutating source datasets.
 - [x] Cache channels as float32 arrays with shape `(C, L)`.
 - [x] Store train-channel normalization statistics.
 - [x] Store feature provenance and parameters in `dataset.yaml`.

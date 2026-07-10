@@ -44,11 +44,14 @@ definition, add missing information channels, then run one model carefully.
 
 ### 1. Dataset Policy
 
-Primary hard dataset:
+Source of truth for current hard-C1 P2 experiments:
 
 ```text
-../P1/yolo_dataset_Particles2SNR_F_c1_4class_lim10_trainval
+P0/data/processed/dataset_Particles2SNR_F_dual_clean_candidate_c1_yolo_trainval
 ```
+
+This source dataset is not the direct training input for P2. P2 training uses
+feature caches built from it.
 
 Sanity/calibration dataset:
 
@@ -59,11 +62,18 @@ Sanity/calibration dataset:
 P2 creates new cached datasets under:
 
 ```text
-P2/data/p2_c1_multimodal_v0
-P2/data/p2_v3_multimodal_sanity_v0
+P2/data/p2_c1_multimodal_dual_clean_candidate_v0
+P2/data/p2_c1_multimodal_dual_clean_candidate_gate_v0
+P2/data/p2_v3_multimodal_sanity_dual_clean_candidate_v0
 ```
 
-P2 must not edit P1 datasets in place.
+The reference hard dataset has classes `2um`, `4um`, and `10um`, with split
+counts train = 1848, val = 462, and test = 578. Older runs against the P1
+canonical C1 dataset are historical only and should not be used as the baseline
+for new P2 experiments. The standard training cache is
+`P2/data/p2_c1_multimodal_dual_clean_candidate_v0`; the gate cache is
+`P2/data/p2_c1_multimodal_dual_clean_candidate_gate_v0`. P2 must not edit P0 or
+P1 datasets in place.
 
 ### 2. Label Policy
 
@@ -92,7 +102,7 @@ counts. That is a major risk for false positives.
 
 P2 v0 must add hard negatives:
 
-- Preferred source: real no-particle/noise recordings under `../P0/data/Noise`
+- Preferred source: real no-particle/noise recordings under `P0/data/processed/Noise`
   when shape and provenance are acceptable.
 - Fallback source: non-event regions cropped from longer source files, with a
   guard margin around every label.
@@ -200,7 +210,7 @@ But the real P2 implementation should support ignored class targets directly.
 Stage A - sanity:
 
 ```text
-dataset = P2/data/p2_v3_multimodal_sanity_v0
+dataset = P2/data/p2_v3_multimodal_sanity_dual_clean_candidate_v0
 model   = TCN + FCOS
 seed    = 42
 epochs  = 10 then 50
@@ -213,7 +223,7 @@ Pass condition:
 Stage B - hard C1 single seed:
 
 ```text
-dataset = P2/data/p2_c1_multimodal_v0
+dataset = P2/data/p2_c1_multimodal_dual_clean_candidate_v0
 model   = TCN + FCOS
 seed    = 42
 epochs  = 50

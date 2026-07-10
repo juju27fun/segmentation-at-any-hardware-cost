@@ -23,6 +23,7 @@ from P2.p2.bootstrap import ensure_p1_on_path
 ensure_p1_on_path()
 
 from P2.p2_multimodal_dataset import P2MultimodalDataset, p2_collate  # noqa: E402
+from P2.p2.dataset import load_label_file  # noqa: E402
 from detseg.losses import FCOS1DLoss  # noqa: E402
 
 from P2.p2.evaluation import evaluate
@@ -37,6 +38,32 @@ from P2.p2.modeling import (
     select_channels,
 )
 
+try:
+    import yaml
+except Exception:  # pragma: no cover - optional runtime dependency.
+    yaml = None
+
+
+def _load_dataset_metadata(data_root: pathlib.Path) -> dict:
+    path = data_root / "dataset.yaml"
+    if not path.is_file():
+        return {}
+    if yaml is None:
+        return {}
+    with path.open("r", encoding="utf-8") as f:
+        return yaml.safe_load(f) or {}
+
+
+def _max_label_width(dataset: P2MultimodalDataset, row: dict) -> float:
+    labels = load_label_file(dataset.root / row["label_path"])
+    if len(labels) == 0:
+        return 0.0
+    return max(float(item[2].item()) for item in labels)
+
+
+def _is_background_row(row: dict) -> bool:
+    return str(row.get("source_kind", "")).startswith("background")
+
 
 def train(args: argparse.Namespace) -> dict:
     torch.manual_seed(args.seed)
@@ -49,19 +76,21 @@ def train(args: argparse.Namespace) -> dict:
     test_set = P2MultimodalDataset(data_root, "test", channel_indices=channel_indices)
     input_length = int(train_set[0][0].shape[-1])
     in_channels = int(train_set[0][0].shape[0])
+    dataset_meta = _load_dataset_metadata(data_root)
 
     gen = torch.Generator()
     gen.manual_seed(args.seed)
     sampler = None
     shuffle_train = True
-    if args.background_sample_weight != 1.0:
+    if args.background_sample_weight != 1.0 or args.long_event_sample_weight != 1.0:
         weights = []
         for row in train_set.rows:
-            weights.append(
-                float(args.background_sample_weight)
-                if row.get("source_kind") == "background"
-                else 1.0
-            )
+            weight = 1.0
+            if _is_background_row(row):
+                weight *= float(args.background_sample_weight)
+            elif _max_label_width(train_set, row) >= float(args.long_event_min_width):
+                weight *= float(args.long_event_sample_weight)
+            weights.append(weight)
         sampler = WeightedRandomSampler(
             torch.tensor(weights, dtype=torch.double),
             num_samples=len(weights),
@@ -98,6 +127,14 @@ def train(args: argparse.Namespace) -> dict:
     )
 
     model, budget_info = build_model(args, in_channels, args.num_classes, device)
+    trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    budget_summary = dict(budget_info) if budget_info is not None else None
+    if budget_summary is not None:
+        backbone_params = int(budget_summary.get("params", 0))
+        budget_summary["scope"] = "backbone"
+        budget_summary["backbone_params"] = backbone_params
+        budget_summary["full_model_params"] = int(trainable_params)
+        budget_summary["head_aux_params"] = int(trainable_params - backbone_params)
     class_weights = resolve_class_weights(args, train_set)
     scale_ord_class_weights = resolve_float_weights(
         args.scale_ord_class_weights,
@@ -107,6 +144,11 @@ def train(args: argparse.Namespace) -> dict:
     loss_fn = FCOS1DLoss(
         num_classes=args.num_classes,
         strides=tuple(int(s) for s in model.strides),
+        range_multipliers=(
+            tuple(float(item) for item in args.fcos_range_multipliers.split(",") if item.strip())
+            if args.fcos_range_multipliers.strip().lower() not in {"", "none"}
+            else None
+        ),
         lambda_cls=args.lambda_cls,
         lambda_bbox=args.lambda_bbox,
         lambda_ctr=args.lambda_ctr,
@@ -114,6 +156,8 @@ def train(args: argparse.Namespace) -> dict:
         lambda_scale_ord=args.lambda_scale_ord,
         scale_ord_margin=args.scale_ord_margin,
         scale_ord_class_weights=scale_ord_class_weights,
+        long_bbox_loss_weight=args.long_bbox_loss_weight,
+        long_bbox_min_width=args.long_bbox_min_width,
     ).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
 
@@ -173,6 +217,7 @@ def train(args: argparse.Namespace) -> dict:
             args.score_thresh,
             args.event_aux_weight,
             args.event_aux_score_mode,
+            args.event_aux_gate_threshold,
             args.event_class_aux_weight,
             args.event_class_aux_score_mode,
             args.event_ordinal_aux_weight,
@@ -205,6 +250,7 @@ def train(args: argparse.Namespace) -> dict:
         args.score_thresh,
         args.event_aux_weight,
         args.event_aux_score_mode,
+        args.event_aux_gate_threshold,
         args.event_class_aux_weight,
         args.event_class_aux_score_mode,
         args.event_ordinal_aux_weight,
@@ -212,18 +258,28 @@ def train(args: argparse.Namespace) -> dict:
     summary = {
         "run_tag": run_tag,
         "dataset": args.data_dir,
+        "dataset_augmentation": dataset_meta.get("augmentation", {}),
+        "dataset_provenance": dataset_meta.get("provenance", {}),
+        "dataset_splits": dataset_meta.get("splits", {}),
         "channels": channel_names,
         "in_channels": in_channels,
         "input_length": input_length,
         "backbone": args.backbone,
         "head": "fcos",
+        "final_stride": args.final_stride,
         "seed": args.seed,
         "epochs": args.epochs,
         "batch_size": args.batch_size,
         "background_sample_weight": args.background_sample_weight,
+        "long_event_sample_weight": args.long_event_sample_weight,
+        "long_event_min_width": args.long_event_min_width,
         "class_weights": class_weights,
         "class_weights_spec": args.class_weights,
         "class_weight_power": args.class_weight_power,
+        "fcos_range_multipliers": args.fcos_range_multipliers,
+        "fcos_regress_ranges": [list(row) for row in loss_fn.regress_ranges],
+        "long_bbox_loss_weight": args.long_bbox_loss_weight,
+        "long_bbox_min_width": args.long_bbox_min_width,
         "lambda_scale_ord": args.lambda_scale_ord,
         "scale_ord_margin": args.scale_ord_margin,
         "scale_ord_class_weights": scale_ord_class_weights or [1.0] * args.num_classes,
@@ -231,14 +287,18 @@ def train(args: argparse.Namespace) -> dict:
         "event_aux_enabled": args.event_aux_weight > 0.0,
         "event_aux_weight": args.event_aux_weight,
         "event_aux_score_mode": args.event_aux_score_mode,
+        "event_aux_gate_threshold": args.event_aux_gate_threshold,
         "event_class_aux_enabled": args.event_class_aux_weight > 0.0,
         "event_class_aux_weight": args.event_class_aux_weight,
         "event_class_aux_score_mode": args.event_class_aux_score_mode,
         "event_ordinal_aux_enabled": args.event_ordinal_aux_weight > 0.0,
         "event_ordinal_aux_weight": args.event_ordinal_aux_weight,
         "param_budget": args.param_budget,
-        "param_budget_info": budget_info,
-        "params": sum(p.numel() for p in model.parameters() if p.requires_grad),
+        "param_budget_tolerance": args.param_budget_tolerance,
+        "param_budget_info": budget_summary,
+        "param_budget_scope": "backbone" if budget_summary is not None else None,
+        "model_size_params": int(trainable_params),
+        "params": int(trainable_params),
         "best_val_mAP@0.5": best_val,
         "test_loss": test_loss,
         "test_mAP@0.3": float(test_map["mAP@0.3"]),
@@ -269,6 +329,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--background-sample-weight", type=float, default=1.0)
+    parser.add_argument(
+        "--long-event-sample-weight",
+        type=float,
+        default=1.0,
+        help="WeightedRandomSampler multiplier for event samples with normalized width >= --long-event-min-width.",
+    )
+    parser.add_argument(
+        "--long-event-min-width",
+        type=float,
+        default=0.50,
+        help="Normalized label-width cutoff for --long-event-sample-weight.",
+    )
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--lr", type=float, default=2e-3)
     parser.add_argument("--weight-decay", type=float, default=1e-4)
@@ -276,6 +348,27 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--lambda-cls", type=float, default=0.5)
     parser.add_argument("--lambda-bbox", type=float, default=1.0)
     parser.add_argument("--lambda-ctr", type=float, default=1.0)
+    parser.add_argument(
+        "--fcos-range-multipliers",
+        default="none",
+        help=(
+            "Comma-separated FCOS range boundaries as multiples of the coarsest stride. "
+            "For strides 8,16,32, '32,64' gives ranges 0-1024,1024-2048,2048-inf. "
+            "Use 'none' for the loss default."
+        ),
+    )
+    parser.add_argument(
+        "--long-bbox-loss-weight",
+        type=float,
+        default=1.0,
+        help="IoU/bbox loss multiplier for positives whose GT normalized width >= --long-bbox-min-width.",
+    )
+    parser.add_argument(
+        "--long-bbox-min-width",
+        type=float,
+        default=0.50,
+        help="Normalized label-width cutoff for --long-bbox-loss-weight.",
+    )
     parser.add_argument(
         "--lambda-scale-ord",
         type=float,
@@ -318,6 +411,12 @@ def parse_args() -> argparse.Namespace:
         default="none",
         choices=["none", "product", "sqrt_product", "gate"],
         help="How to combine the auxiliary event probability with FCOS detection scores.",
+    )
+    parser.add_argument(
+        "--event-aux-gate-threshold",
+        type=float,
+        default=0.5,
+        help="Event probability cutoff for --event-aux-score-mode gate.",
     )
     parser.add_argument(
         "--event-class-aux-weight",

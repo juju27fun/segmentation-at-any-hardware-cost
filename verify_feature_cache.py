@@ -54,7 +54,42 @@ def _check_label(path: Path) -> list[str]:
     return errors
 
 
-def verify(root: Path, max_files: int | None = None) -> dict:
+def _read_labels(path: Path) -> list[tuple[int, float, float]] | None:
+    if not path.is_file():
+        return None
+    rows: list[tuple[int, float, float]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        parts = line.split()
+        if len(parts) != 3:
+            return None
+        try:
+            rows.append((int(float(parts[0])), float(parts[1]), float(parts[2])))
+        except ValueError:
+            return None
+    return rows
+
+
+def _labels_semantically_equal(left: Path, right: Path, tolerance: float = 1e-6) -> bool:
+    left_rows = _read_labels(left)
+    right_rows = _read_labels(right)
+    if left_rows is None or right_rows is None or len(left_rows) != len(right_rows):
+        return False
+    return all(
+        left_row[0] == right_row[0]
+        and abs(left_row[1] - right_row[1]) <= tolerance
+        and abs(left_row[2] - right_row[2]) <= tolerance
+        for left_row, right_row in zip(left_rows, right_rows)
+    )
+
+
+def verify(
+    root: Path,
+    max_files: int | None = None,
+    expected_source: Path | None = None,
+    label_tolerance: float = 1e-6,
+) -> dict:
     dataset_yaml = root / "dataset.yaml"
     manifest_path = root / "manifest.csv"
     stats_path = root / "feature_stats.json"
@@ -85,6 +120,33 @@ def verify(root: Path, max_files: int | None = None) -> dict:
     kind_counts: dict[str, int] = {}
     channel_min = None
     channel_max = None
+    provenance_source = (meta.get("provenance") or {}).get("source_dataset")
+    source_label_rows_checked = 0
+    source_label_rows_matched = 0
+
+    if expected_source is not None:
+        expected_source = expected_source.resolve()
+        if provenance_source is None:
+            errors.append("dataset.yaml has no provenance.source_dataset")
+        elif Path(provenance_source).resolve() != expected_source:
+            errors.append(
+                "cache source provenance mismatch: "
+                f"stored={Path(provenance_source).resolve()} expected={expected_source}"
+            )
+        for row in rows:
+            if row.get("source_kind") != "particle":
+                continue
+            source_label_rows_checked += 1
+            expected_label = expected_source / row["split"] / "labels" / f"{row['id']}.txt"
+            cached_label = root / row["label_path"]
+            if _labels_semantically_equal(cached_label, expected_label, tolerance=label_tolerance):
+                source_label_rows_matched += 1
+        if source_label_rows_matched != source_label_rows_checked:
+            errors.append(
+                "cache/source label mismatch: "
+                f"matched={source_label_rows_matched}/{source_label_rows_checked} "
+                f"tolerance={label_tolerance}"
+            )
 
     for row in rows:
         if max_files is not None and checked >= max_files:
@@ -130,6 +192,10 @@ def verify(root: Path, max_files: int | None = None) -> dict:
         "source_kind_counts_checked": kind_counts,
         "expected_channels": expected_channels,
         "expected_length": expected_length,
+        "provenance_source_dataset": provenance_source,
+        "expected_source_dataset": str(expected_source) if expected_source is not None else None,
+        "source_label_rows_checked": source_label_rows_checked,
+        "source_label_rows_matched": source_label_rows_matched,
         "channel_min_checked": channel_min.tolist() if channel_min is not None else None,
         "channel_max_checked": channel_max.tolist() if channel_max is not None else None,
         "errors": errors,
@@ -146,12 +212,23 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", required=True, help="P2 feature-cache root.")
     parser.add_argument("--max-files", type=int, default=None)
+    parser.add_argument(
+        "--expected-source",
+        default=None,
+        help="Expected source YOLO dataset. Provenance path and unaugmented labels must match.",
+    )
+    parser.add_argument("--label-tolerance", type=float, default=1e-6)
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
-    result = verify(Path(args.root), max_files=args.max_files)
+    result = verify(
+        Path(args.root),
+        max_files=args.max_files,
+        expected_source=Path(args.expected_source) if args.expected_source else None,
+        label_tolerance=args.label_tolerance,
+    )
     print(
         json.dumps(
             {

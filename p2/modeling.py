@@ -177,7 +177,13 @@ def _event_ordinal_targets(
     return values, valid
 
 
-def _apply_event_aux_score(preds, out: dict, mode: str, score_thresh: float):
+def _apply_event_aux_score(
+    preds,
+    out: dict,
+    mode: str,
+    score_thresh: float,
+    gate_threshold: float = 0.5,
+):
     if mode == "none" or "event_logits" not in out:
         return preds
     if mode not in {"product", "sqrt_product", "gate"}:
@@ -192,7 +198,7 @@ def _apply_event_aux_score(preds, out: dict, mode: str, score_thresh: float):
             elif mode == "sqrt_product":
                 new_score = float(score) * float(event_prob) ** 0.5
             else:
-                new_score = float(score) if float(event_prob) >= 0.5 else 0.0
+                new_score = float(score) if float(event_prob) >= float(gate_threshold) else 0.0
             if new_score >= score_thresh:
                 rows.append((cid, new_score, left, right))
         rescored.append(rows)

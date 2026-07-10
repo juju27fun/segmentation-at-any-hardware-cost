@@ -22,6 +22,7 @@ SUMMARY_FIELDS = [
     "event_aux_enabled",
     "event_aux_weight",
     "event_aux_score_mode",
+    "event_aux_gate_threshold",
     "event_class_aux_enabled",
     "event_class_aux_weight",
     "event_class_aux_score_mode",
@@ -98,6 +99,7 @@ def _write_leaderboard(output_dir: Path, runs: list[dict]) -> None:
                     str(run.get("epochs", "")),
                     (
                         f"w={_fmt(run.get('event_aux_weight'))}/{run.get('event_aux_score_mode', 'none')}"
+                        f"/g={_fmt(run.get('event_aux_gate_threshold'))}"
                         if run.get("event_aux_enabled")
                         else "-"
                     ),

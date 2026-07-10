@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 import pathlib
+import csv
 from types import SimpleNamespace
 
 import numpy as np
 import torch
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, Dataset
 
 from P2.p2.bootstrap import ensure_p1_on_path
 
@@ -16,6 +17,8 @@ ensure_p1_on_path()
 
 from detseg.metrics import decode_fcos_predictions
 from P2.p2.dataset import P2MultimodalDataset, p2_collate
+from P2.p2.cache import _config_from_yaml, _load_signal
+from P2.p2.features import compute_features
 from P2.p2.modeling import (
     apply_event_aux_score,
     apply_event_class_aux_score,
@@ -55,6 +58,70 @@ def _event_recall_at_iou(preds, gts, iou_thresh: float = 0.5) -> float:
     return matched / total if total else 0.0
 
 
+def _load_background_paths(
+    manifest_path: pathlib.Path | None,
+    split: str,
+    repo_root: pathlib.Path | None = None,
+) -> list[pathlib.Path]:
+    if manifest_path is None or not manifest_path.is_file():
+        return []
+    root = pathlib.Path.cwd() if repo_root is None else pathlib.Path(repo_root)
+    paths: list[pathlib.Path] = []
+    with manifest_path.open("r", encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            if row.get("split") != split or row.get("source_kind") != "background":
+                continue
+            raw = row.get("source_path") or row.get("signal_path") or row.get("path")
+            if not raw:
+                continue
+            path = pathlib.Path(raw)
+            if not path.is_absolute():
+                path = root / path
+            if path.is_file():
+                paths.append(path)
+    return paths
+
+
+class P2BackgroundSignalDataset(Dataset):
+    """Compute P2 cache-compatible features for external no-event signals."""
+
+    def __init__(
+        self,
+        paths: list[pathlib.Path],
+        *,
+        data_root: pathlib.Path,
+        channel_indices: list[int] | None,
+    ) -> None:
+        self.paths = [pathlib.Path(path) for path in paths]
+        self.cfg = _config_from_yaml(data_root / "dataset.yaml")
+        stats_path = data_root / "feature_stats.json"
+        if not stats_path.is_file():
+            raise FileNotFoundError(f"missing feature stats: {stats_path}")
+        stats = json.loads(stats_path.read_text(encoding="utf-8"))
+        self.mean = np.asarray(stats["mean"], dtype=np.float32)
+        self.std = np.asarray(stats["std"], dtype=np.float32)
+        self.channel_indices = channel_indices
+
+    def __len__(self) -> int:
+        return len(self.paths)
+
+    def __getitem__(self, idx: int):
+        path = self.paths[idx]
+        signal = _load_signal(path, int(self.cfg.input_length))
+        features, _names = compute_features(signal, self.cfg)
+        features = (features - self.mean[:, None]) / np.maximum(self.std[:, None], 1e-6)
+        if self.channel_indices is not None:
+            features = features[self.channel_indices]
+        row = {
+            "split": "external_background",
+            "source_kind": "background",
+            "source_path": str(path),
+            "feature_path": "",
+            "label_path": "",
+        }
+        return torch.from_numpy(features.astype(np.float32, copy=False)), torch.zeros((0, 4), dtype=torch.float32), row
+
+
 def _collect_predictions(
     run: dict,
     checkpoint_path: pathlib.Path,
@@ -62,6 +129,13 @@ def _collect_predictions(
     batch_size: int,
     split: str = "test",
     event_aux_score_mode_override: str | None = None,
+    event_aux_gate_threshold_override: float | None = None,
+    event_class_aux_score_mode_override: str | None = None,
+    nms_iou: float = 0.5,
+    topk_per_level: int = 200,
+    max_per_signal: int = 100,
+    background_manifest: pathlib.Path | None = None,
+    repo_root: pathlib.Path | None = None,
 ):
     data_root = pathlib.Path(run["dataset"])
     channel_spec = ",".join(run["channels"])
@@ -99,8 +173,17 @@ def _collect_predictions(
     background_scores = []
     background_scores_by_class = []
     background_pred_counts = []
+    background_sample_flags = []
     input_length = int(sample_features.shape[-1])
     event_aux_score_mode = event_aux_score_mode_override or str(run.get("event_aux_score_mode", "none"))
+    event_aux_gate_threshold = (
+        float(event_aux_gate_threshold_override)
+        if event_aux_gate_threshold_override is not None
+        else float(run.get("event_aux_gate_threshold", 0.5))
+    )
+    event_class_aux_score_mode = event_class_aux_score_mode_override or str(
+        run.get("event_class_aux_score_mode", "none")
+    )
     with torch.no_grad():
         for features, targets, _rows in loader:
             features = features.to(device)
@@ -111,17 +194,21 @@ def _collect_predictions(
                 input_length=input_length,
                 num_classes=3,
                 score_thresh=min_score,
+                nms_iou=nms_iou,
+                topk_per_level=topk_per_level,
+                max_per_signal=max_per_signal,
             )
             preds = apply_event_aux_score(
                 preds,
                 out,
                 event_aux_score_mode,
                 min_score,
+                event_aux_gate_threshold,
             )
             preds = apply_event_class_aux_score(
                 preds,
                 out,
-                str(run.get("event_class_aux_score_mode", "none")),
+                event_class_aux_score_mode,
                 min_score,
             )
             preds_all.extend(preds)
@@ -139,7 +226,61 @@ def _collect_predictions(
                         known_rows.append((cid, left, right))
                 known_gts.append(known_rows)
                 event_gts.append(event_rows)
+                background_sample_flags.append(not event_rows)
                 if not event_rows:
+                    scores = [float(pred[1]) for pred in sample_preds]
+                    background_scores.append(max(scores) if scores else 0.0)
+                    class_scores = []
+                    for cid in range(3):
+                        class_values = [float(pred[1]) for pred in sample_preds if int(pred[0]) == cid]
+                        class_scores.append(max(class_values) if class_values else 0.0)
+                    background_scores_by_class.append(class_scores)
+                    background_pred_counts.append(len(scores))
+        background_paths = _load_background_paths(background_manifest, split, repo_root)
+        if background_paths:
+            bg_set = P2BackgroundSignalDataset(
+                background_paths,
+                data_root=data_root,
+                channel_indices=channel_indices,
+            )
+            bg_loader = DataLoader(
+                bg_set,
+                batch_size=batch_size,
+                shuffle=False,
+                num_workers=0,
+                collate_fn=p2_collate,
+            )
+            for features, targets, _rows in bg_loader:
+                features = features.to(device)
+                out = model(features)
+                preds = decode_fcos_predictions(
+                    out,
+                    strides=tuple(int(s) for s in model.strides),
+                    input_length=input_length,
+                    num_classes=3,
+                    score_thresh=min_score,
+                    nms_iou=nms_iou,
+                    topk_per_level=topk_per_level,
+                    max_per_signal=max_per_signal,
+                )
+                preds = apply_event_aux_score(
+                    preds,
+                    out,
+                    event_aux_score_mode,
+                    min_score,
+                    event_aux_gate_threshold,
+                )
+                preds = apply_event_class_aux_score(
+                    preds,
+                    out,
+                    event_class_aux_score_mode,
+                    min_score,
+                )
+                preds_all.extend(preds)
+                for sample_preds, _target in zip(preds, targets):
+                    known_gts.append([])
+                    event_gts.append([])
+                    background_sample_flags.append(True)
                     scores = [float(pred[1]) for pred in sample_preds]
                     background_scores.append(max(scores) if scores else 0.0)
                     class_scores = []
@@ -155,6 +296,7 @@ def _collect_predictions(
         "background_scores": background_scores,
         "background_scores_by_class": background_scores_by_class,
         "background_pred_counts": background_pred_counts,
+        "background_sample_flags": background_sample_flags,
         "channels": channel_names,
     }
 
@@ -162,6 +304,35 @@ def _collect_predictions(
 def _filter_preds(preds, threshold: float):
     return [
         [pred for pred in sample if float(pred[1]) >= threshold]
+        for sample in preds
+    ]
+
+
+def _filter_preds_per_class(preds, thresholds: list[float]):
+    return [
+        [
+            (cid, float(score), float(left), float(right))
+            for cid, score, left, right in sample
+            if 0 <= int(cid) < len(thresholds) and float(score) >= float(thresholds[int(cid)])
+        ]
+        for sample in preds
+    ]
+
+
+def _duration_bin(width: float, edges: list[float]) -> int:
+    for idx, edge in enumerate(edges):
+        if float(width) < float(edge):
+            return idx
+    return len(edges)
+
+
+def _filter_preds_by_duration(preds, thresholds: list[float], edges: list[float]):
+    return [
+        [
+            (cid, float(score), float(left), float(right))
+            for cid, score, left, right in sample
+            if float(score) >= float(thresholds[_duration_bin(float(right) - float(left), edges)])
+        ]
         for sample in preds
     ]
 
@@ -184,4 +355,7 @@ class_agnostic_preds = _class_agnostic_preds
 event_recall_at_iou = _event_recall_at_iou
 collect_predictions = _collect_predictions
 filter_preds = _filter_preds
+filter_preds_per_class = _filter_preds_per_class
+duration_bin = _duration_bin
+filter_preds_by_duration = _filter_preds_by_duration
 score_quantiles = _score_quantiles

@@ -30,6 +30,13 @@ from typing import Iterable
 
 import numpy as np
 
+from P2.p2.augmentation import (
+    RawSignalAugmenter,
+    extract_event_snippets,
+    load_yolo_labels,
+    validate_labels,
+    write_yolo_labels,
+)
 from P2.p2.features import FeatureConfig, RunningStats, compute_features
 
 try:
@@ -123,6 +130,12 @@ def _label_count(path: Path) -> tuple[int, bool]:
     return count, has_ambiguous
 
 
+def _label_count_from_array(labels: np.ndarray) -> tuple[int, bool]:
+    if labels.size == 0:
+        return 0, False
+    return int(labels.shape[0]), bool(np.any(labels[:, 0].astype(int) == 3))
+
+
 def _iter_source_items(
     source: Path,
     split: str,
@@ -165,6 +178,67 @@ def _copy_or_empty_label(src: Path, dst: Path) -> None:
         dst.write_text("", encoding="utf-8")
 
 
+def _load_noise_pool(paths: list[Path], length: int, max_items: int = 256) -> list[np.ndarray]:
+    pool: list[np.ndarray] = []
+    for path in paths[:max_items]:
+        try:
+            pool.append(_load_signal(path, length))
+        except Exception:
+            continue
+    return pool
+
+
+def _write_raw_feature_row(
+    *,
+    output: Path,
+    raw_root: Path,
+    split: str,
+    row_id: str,
+    source_kind: str,
+    source_path: Path,
+    signal: np.ndarray,
+    labels: np.ndarray,
+    cfg: FeatureConfig,
+    stats: RunningStats,
+    manifest_rows: list[dict],
+    channel_names_ref: list[str] | None,
+    augmentation_family: str = "none",
+    augmentation_index: int = 0,
+    augmentation_metadata: dict | None = None,
+) -> list[str]:
+    out_name = f"{row_id}.npy"
+    raw_path = raw_root / split / out_name
+    feature_rel = Path(split) / "features" / out_name
+    label_out = output / split / "labels" / f"{row_id}.txt"
+    features, names = compute_features(signal, cfg)
+    if channel_names_ref and channel_names_ref != names:
+        raise RuntimeError("feature channel names changed during build")
+    raw_path.parent.mkdir(parents=True, exist_ok=True)
+    label_out.parent.mkdir(parents=True, exist_ok=True)
+    np.save(raw_path, features)
+    write_yolo_labels(label_out, labels)
+    if split == "train":
+        stats.update(features)
+    n_labels, has_ambiguous = _label_count_from_array(labels)
+    manifest_rows.append(
+        {
+            "split": split,
+            "id": row_id,
+            "source_kind": source_kind,
+            "source_path": str(source_path),
+            "raw_feature_path": str(raw_path.relative_to(output)),
+            "feature_path": str(feature_rel),
+            "label_path": str(label_out.relative_to(output)),
+            "n_labels": n_labels,
+            "has_ambiguous": int(has_ambiguous),
+            "augmentation_family": augmentation_family,
+            "augmentation_index": int(augmentation_index),
+            "augmentation_metadata": json.dumps(augmentation_metadata or {}, sort_keys=True),
+        }
+    )
+    return names
+
+
 def _build_raw_cache(args: argparse.Namespace, cfg: FeatureConfig) -> tuple[list[dict], list[str], dict]:
     source = Path(args.source)
     output = Path(args.output)
@@ -182,6 +256,32 @@ def _build_raw_cache(args: argparse.Namespace, cfg: FeatureConfig) -> tuple[list
         primary_counts,
         float(args.background_fraction),
     )
+    augmentation_config = Path(args.augmentation_config) if getattr(args, "augmentation_config", None) else None
+    augmentation_variants = int(getattr(args, "augmentation_variants_per_sample", 0) or 0)
+    augmentation_seed = int(getattr(args, "augmentation_seed", 42))
+    train_noise_pool = _load_noise_pool(backgrounds["train"], cfg.input_length)
+    train_particle_items: list[tuple[str, np.ndarray, np.ndarray]] = []
+    if augmentation_config is not None:
+        for signal_path, label_path in _iter_source_items(source, "train", max_per_split):
+            labels = load_yolo_labels(label_path)
+            if labels.size:
+                train_particle_items.append(
+                    (
+                        signal_path.stem,
+                        _load_signal(signal_path, cfg.input_length),
+                        labels,
+                    )
+                )
+    snippets = extract_event_snippets(train_particle_items) if train_particle_items else []
+    augmenter = RawSignalAugmenter.from_path(
+        augmentation_config,
+        seed=augmentation_seed,
+        input_length=cfg.input_length,
+        sampling_frequency_hz=cfg.sampling_frequency_hz,
+        stft_bands_hz=cfg.stft_bands_hz,
+        noise_pool=train_noise_pool,
+        snippets=snippets,
+    )
 
     for split in SPLITS:
         (raw_root / split).mkdir(parents=True, exist_ok=True)
@@ -189,66 +289,107 @@ def _build_raw_cache(args: argparse.Namespace, cfg: FeatureConfig) -> tuple[list
         (output / split / "labels").mkdir(parents=True, exist_ok=True)
 
         for signal_path, label_path in _iter_source_items(source, split, max_per_split):
-            out_name = f"{signal_path.stem}.npy"
-            raw_path = raw_root / split / out_name
-            feature_rel = Path(split) / "features" / out_name
-            label_out = output / split / "labels" / f"{signal_path.stem}.txt"
             signal = _load_signal(signal_path, cfg.input_length)
-            features, names = compute_features(signal, cfg)
+            labels = load_yolo_labels(label_path)
+            names = _write_raw_feature_row(
+                output=output,
+                raw_root=raw_root,
+                split=split,
+                row_id=signal_path.stem,
+                source_kind="particle",
+                source_path=signal_path,
+                signal=signal,
+                labels=labels,
+                cfg=cfg,
+                stats=stats,
+                manifest_rows=manifest_rows,
+                channel_names_ref=channel_names,
+            )
             if channel_names is None:
                 channel_names = names
-            elif channel_names != names:
-                raise RuntimeError("feature channel names changed during build")
-            if split == "train":
-                stats.update(features)
-            np.save(raw_path, features)
-            _copy_or_empty_label(label_path, label_out)
-            n_labels, has_ambiguous = _label_count(label_out)
-            manifest_rows.append(
-                {
-                    "split": split,
-                    "id": signal_path.stem,
-                    "source_kind": "particle",
-                    "source_path": str(signal_path),
-                    "raw_feature_path": str(raw_path.relative_to(output)),
-                    "feature_path": str(feature_rel),
-                    "label_path": str(label_out.relative_to(output)),
-                    "n_labels": n_labels,
-                    "has_ambiguous": int(has_ambiguous),
-                }
-            )
+            if split == "train" and augmenter is not None and augmentation_variants > 0:
+                for aug_idx in range(1, augmentation_variants + 1):
+                    aug_signal, aug_labels, metadata = augmenter.apply(
+                        signal,
+                        labels,
+                        source_id=signal_path.stem,
+                        augmentation_index=aug_idx,
+                        source_kind="particle",
+                    )
+                    errors = validate_labels(aug_labels)
+                    if errors:
+                        raise ValueError(f"invalid augmented labels for {signal_path}: {errors[:3]}")
+                    _write_raw_feature_row(
+                        output=output,
+                        raw_root=raw_root,
+                        split=split,
+                        row_id=f"{signal_path.stem}_aug{aug_idx:03d}",
+                        source_kind="particle_augmented",
+                        source_path=signal_path,
+                        signal=aug_signal,
+                        labels=aug_labels,
+                        cfg=cfg,
+                        stats=stats,
+                        manifest_rows=manifest_rows,
+                        channel_names_ref=channel_names,
+                        augmentation_family="configured",
+                        augmentation_index=aug_idx,
+                        augmentation_metadata=metadata,
+                    )
 
         for bg_path in backgrounds[split]:
             bg_id = f"background_{_stable_id(bg_path)}"
-            out_name = f"{bg_id}.npy"
-            raw_path = raw_root / split / out_name
-            feature_rel = Path(split) / "features" / out_name
-            label_out = output / split / "labels" / f"{bg_id}.txt"
             signal = _load_signal(bg_path, cfg.input_length)
-            features, names = compute_features(signal, cfg)
+            names = _write_raw_feature_row(
+                output=output,
+                raw_root=raw_root,
+                split=split,
+                row_id=bg_id,
+                source_kind="background",
+                source_path=bg_path,
+                signal=signal,
+                labels=np.zeros((0, 3), dtype=np.float32),
+                cfg=cfg,
+                stats=stats,
+                manifest_rows=manifest_rows,
+                channel_names_ref=channel_names,
+            )
             if channel_names is None:
                 channel_names = names
-            if split == "train":
-                stats.update(features)
-            np.save(raw_path, features)
-            label_out.write_text("", encoding="utf-8")
-            manifest_rows.append(
-                {
-                    "split": split,
-                    "id": bg_id,
-                    "source_kind": "background",
-                    "source_path": str(bg_path),
-                    "raw_feature_path": str(raw_path.relative_to(output)),
-                    "feature_path": str(feature_rel),
-                    "label_path": str(label_out.relative_to(output)),
-                    "n_labels": 0,
-                    "has_ambiguous": 0,
-                }
-            )
+            if split == "train" and augmenter is not None and augmentation_variants > 0:
+                for aug_idx in range(1, augmentation_variants + 1):
+                    aug_signal, aug_labels, metadata = augmenter.apply(
+                        signal,
+                        np.zeros((0, 3), dtype=np.float32),
+                        source_id=bg_id,
+                        augmentation_index=aug_idx,
+                        source_kind="background",
+                    )
+                    errors = validate_labels(aug_labels)
+                    if errors:
+                        raise ValueError(f"invalid augmented background labels for {bg_path}: {errors[:3]}")
+                    _write_raw_feature_row(
+                        output=output,
+                        raw_root=raw_root,
+                        split=split,
+                        row_id=f"{bg_id}_aug{aug_idx:03d}",
+                        source_kind="background_augmented",
+                        source_path=bg_path,
+                        signal=aug_signal,
+                        labels=aug_labels,
+                        cfg=cfg,
+                        stats=stats,
+                        manifest_rows=manifest_rows,
+                        channel_names_ref=channel_names,
+                        augmentation_family="configured",
+                        augmentation_index=aug_idx,
+                        augmentation_metadata=metadata,
+                    )
 
     if channel_names is None:
         raise RuntimeError(f"no input signals found under {source}")
-    return manifest_rows, channel_names, stats.as_dict()
+    audit = augmenter.audit.as_dict() if augmenter is not None else None
+    return manifest_rows, channel_names, {**stats.as_dict(), "_augmentation_audit": audit}
 
 
 def _normalize_cache(output: Path, rows: list[dict], stats: dict) -> None:
@@ -272,6 +413,9 @@ def _write_manifest(output: Path, rows: list[dict]) -> None:
         "label_path",
         "n_labels",
         "has_ambiguous",
+        "augmentation_family",
+        "augmentation_index",
+        "augmentation_metadata",
     ]
     with (output / "manifest.csv").open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
@@ -288,8 +432,10 @@ def _write_dataset_yaml(output: Path, args: argparse.Namespace, cfg: FeatureConf
             "total": len(split_rows),
             "particle": sum(1 for row in split_rows if row["source_kind"] == "particle"),
             "background": sum(1 for row in split_rows if row["source_kind"] == "background"),
+            "augmented": sum(1 for row in split_rows if row.get("augmentation_family") != "none"),
             "ambiguous_files": sum(int(row["has_ambiguous"]) for row in split_rows),
         }
+    augmentation_audit = stats.get("_augmentation_audit")
     meta = {
         "path": str(output.resolve()),
         "train": "train/features",
@@ -322,7 +468,17 @@ def _write_dataset_yaml(output: Path, args: argparse.Namespace, cfg: FeatureConf
         "provenance": {
             "source_dataset": str(Path(args.source).resolve()),
             "background_source": str(Path(args.background_source).resolve()) if args.background_source else None,
+            "background_fraction": float(args.background_fraction),
             "builder": "P2/build_feature_cache.py",
+            "augmentation_config": str(Path(args.augmentation_config).resolve()) if getattr(args, "augmentation_config", None) else None,
+            "augmentation_seed": int(getattr(args, "augmentation_seed", 42)),
+            "augmentation_variants_per_sample": int(getattr(args, "augmentation_variants_per_sample", 0) or 0),
+        },
+        "augmentation": {
+            "enabled": augmentation_audit is not None,
+            "train_only": True,
+            "audit_json": "augmentation_audit.json" if augmentation_audit is not None else None,
+            "normalization_order": "augment_raw_train_signal_then_compute_features_then_train_split_channel_zscore",
         },
         "audit_results": {
             "feature_cache_build": {
@@ -332,8 +488,22 @@ def _write_dataset_yaml(output: Path, args: argparse.Namespace, cfg: FeatureConf
         },
     }
     _write_yaml(output / "dataset.yaml", meta)
+    feature_stats = {key: value for key, value in stats.items() if not key.startswith("_")}
     with (output / "feature_stats.json").open("w", encoding="utf-8") as f:
-        json.dump({"channels": channel_names, **stats}, f, indent=2)
+        json.dump({"channels": channel_names, **feature_stats}, f, indent=2)
+    if augmentation_audit is not None:
+        with (output / "augmentation_audit.json").open("w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "status": "pass" if augmentation_audit.get("invalid_labels", 0) == 0 and augmentation_audit.get("nonfinite_signals", 0) == 0 else "fail",
+                    "config": str(Path(args.augmentation_config).resolve()) if getattr(args, "augmentation_config", None) else None,
+                    "seed": int(getattr(args, "augmentation_seed", 42)),
+                    "variants_per_sample": int(getattr(args, "augmentation_variants_per_sample", 0) or 0),
+                    **augmentation_audit,
+                },
+                f,
+                indent=2,
+            )
 
 
 def _write_visual_audit(output: Path, rows: list[dict], max_samples: int) -> None:
@@ -386,5 +556,3 @@ def build_cache(args: argparse.Namespace) -> None:
             indent=2,
         )
     )
-
-
