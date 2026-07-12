@@ -4,6 +4,40 @@ Compact multimodal 1D detection proof pipeline. Reusable implementation is in
 `p2/`; CLIs are grouped under `scripts/{data,training,calibration,audit,
 summarization,experiments}/`.
 
+P2 is finalized with disposition `reject_no_eligible_candidate_at_gate2`.
+None of the four corrected raw-input objective variants passed the
+preregistered three-seed class-stability gate, so five-seed confirmation was
+not authorized and no final P2 candidate is retained. A Gate-A audit found and
+repaired an external-background path-resolution defect: all corrected cells
+pass the FPR and Wilson gates, but all remain ineligible due to class collapse.
+The final frozen-checkpoint audit finds abundant localized low-score candidates,
+but a validation-selected recovery experiment shows that neither per-class
+thresholds nor raw class scoring rescues known-class AP. The definitive
+interpretation is insufficiently separable and stable class-score ranking and
+calibration, especially for `2um`, rather than absent event proposals or a
+threshold-only defect.
+
+Definitive evidence:
+
+- `../artifacts/segmentation-at-any-hardware-cost/p2_final_objective_factorial_e10/final_analysis/FINAL_DECISION.md`
+- `../artifacts/segmentation-at-any-hardware-cost/p2_final_objective_factorial_e10/final_analysis/FINAL_EVIDENCE_AUDIT.md`
+- `docs/P2_FINALIZATION_EXECUTION_LOG.md`
+- `docs/P2_PAPER_EVIDENCE_INDEX.md`
+- `docs/P2_GATE_A_CORRECTNESS_AUDIT.md`
+- Historical threshold-decomposition input:
+  `../artifacts/segmentation-at-any-hardware-cost/p2_final_class_collapse_audit_20260712/ROOT_CAUSE_DECISION.md`
+- `../artifacts/segmentation-at-any-hardware-cost/p2_writing_freeze_20260712/ROOT_CAUSE_DECISION.md`
+- `docs/P2_WRITING_FREEZE.md`
+
+The final 2-3 day correctness, root-cause, and writing package is complete.
+`docs/P2_FINAL_2_3_DAY_ROOT_CAUSE_AND_WRITING_PLAN.md` is retained as its
+executed protocol.
+
+Cleanup classification and approval boundaries:
+`docs/P2_CLEANUP_AUDIT_AND_PLAN.md`.
+
+The authoritative documentation map is `docs/README.md`.
+
 ## Workspace contract
 
 - Source dataset: `particles2snr-f-dual-clean-c1-yolo-4class@v1`
@@ -14,21 +48,25 @@ summarization,experiments}/`.
 P2 consumes `detseg` and `p0` as installed packages. It does not require path
 injection or project-local copies of their source.
 
-## Smoke workflow
+## Verification workflow
 
 From the workspace root:
 
 ```bash
-.venv/bin/python segmentation-at-any-hardware-cost/scripts/data/build_feature_cache.py \
-  --source datasets/processed/particles2snr-f-dual-clean-c1-yolo-4class/v1 \
-  --background-source datasets/processed/noise/v1 \
-  --output datasets/interim/segmentation-at-any-hardware-cost/smoke \
-  --config segmentation-at-any-hardware-cost/configs/p2_v0_tcn_fcos_multimodal.yaml \
-  --max-per-split 8 --overwrite
-
 .venv/bin/python -m pytest -q segmentation-at-any-hardware-cost/tests
+.venv/bin/python segmentation-at-any-hardware-cost/scripts/audit/audit_p2_final_evidence.py \
+  --factorial-dir artifacts/segmentation-at-any-hardware-cost/p2_final_objective_factorial_e10 \
+  --provenance-audit artifacts/cross-project/remote-pfcalcul/20260710_p2_dual_clean_channel_confirm_e10_a30/cache_provenance/feature_cache_audit.json \
+  --factorial-rejection
+.venv/bin/workspace artifacts validate \
+  artifacts/segmentation-at-any-hardware-cost/p2_final_objective_factorial_e10
+sha256sum -c \
+  artifacts/segmentation-at-any-hardware-cost/p2_writing_freeze_20260712/artifact_inventory.sha256
 ```
 
-Use `scripts/training/train_p2_detection.py` for training and direct its
-`--output-dir` to the P2 artifact root. See `docs/P2_DETECTION_PIPELINE_PLAN.md`
-and `docs/EXPERIMENT_LOG.md` for methodology and historical evidence.
+Cache building and training commands are retained for historical reproduction
+or for the conditional correctness-defect branch only. See
+`docs/P2_DETECTION_PIPELINE_PLAN.md` and `docs/EXPERIMENT_LOG.md` for methodology
+and historical evidence. Historical roadmaps and evidence gates do not
+independently authorize new experiments. Launcher status is recorded in
+`scripts/experiments/README.md`.

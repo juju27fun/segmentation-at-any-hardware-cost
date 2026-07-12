@@ -2,6 +2,10 @@
 
 Date: 2026-06-09
 
+Status: implemented methodology and historical design record. Active study
+closure, candidate selection, and stop rules are defined in
+`docs/P2_FINALIZATION_PLAN.md`.
+
 ## Objective
 
 Build the first complete P2 detection pipeline, regardless of FPGA cost, to
@@ -44,10 +48,10 @@ definition, add missing information channels, then run one model carefully.
 
 ### 1. Dataset Policy
 
-Source of truth for current hard-C1 P2 experiments:
+Corrected registered source used for final hard-C1 P2 experiments:
 
 ```text
-datasets/processed/particles2snr-f-dual-clean-c1-yolo-3class/v1
+datasets/processed/particles2snr-f-dual-clean-c1-yolo-4class/v1
 ```
 
 This source dataset is not the direct training input for P2. P2 training uses
@@ -67,8 +71,10 @@ datasets/interim/segmentation-at-any-hardware-cost/p2_c1_multimodal_dual_clean_c
 datasets/interim/segmentation-at-any-hardware-cost/p2_v3_multimodal_sanity_dual_clean_candidate_v0
 ```
 
-The reference hard dataset has classes `2um`, `4um`, and `10um`, with split
-counts train = 1848, val = 462, and test = 578. Older runs against the P1
+The reference hard dataset registers four labels: `2um`, `4um`, `10um`, and
+`unclear`, with split counts train = 1848, val = 462, and test = 578. It is a
+three-known-class evaluation because `unclear` follows the masked policy below.
+Older runs against the P1
 canonical C1 dataset are historical only and should not be used as the baseline
 for new P2 experiments. The standard training cache is
 `datasets/interim/segmentation-at-any-hardware-cost/p2_c1_multimodal_dual_clean_candidate_v0`; the gate cache is

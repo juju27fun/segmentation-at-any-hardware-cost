@@ -2,6 +2,10 @@
 
 Date: 2026-07-10
 
+Status: completed rejected-hypothesis record. Do not launch further FCOS range
+or long-event assignment searches during finalization; follow
+`docs/P2_FINALIZATION_PLAN.md`.
+
 ## Question
 
 Can fixed-FPR missed very-long events be explained by FCOS assigning no, too

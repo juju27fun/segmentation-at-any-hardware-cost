@@ -16,7 +16,6 @@ HARD_SOURCE="${HARD_SOURCE:-datasets/processed/particles2snr-f-dual-clean-c1-yol
 BACKGROUND_SOURCE="${BACKGROUND_SOURCE:-datasets/processed/noise/v1}"
 SEEDS="${SEEDS:-42 123}"
 MPLCONFIGDIR="${MPLCONFIGDIR:-/tmp/matplotlib-p2-hard-c1-ablation}"
-export PYTHONPATH=.
 export MPLCONFIGDIR
 
 mkdir -p "$GATE_DIR" "$OUTPUT_DIR" "$MPLCONFIGDIR"
@@ -43,7 +42,7 @@ EOF
 fi
 
 echo "[ablation] strict source preflight: hard C1"
-PYTHONPATH=P1 "$PYTHON_BIN" -m detseg.preflight_data_gate \
+"$PYTHON_BIN" -m detseg.preflight_data_gate \
   --data-dir "$HARD_SOURCE" \
   --mode strict \
   --json-out "$GATE_DIR/source_c1_preflight.json"

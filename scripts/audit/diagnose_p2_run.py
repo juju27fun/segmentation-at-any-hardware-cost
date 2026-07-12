@@ -31,6 +31,12 @@ def diagnose(args: argparse.Namespace) -> dict:
         if args.calibrated_thresholds and Path(args.calibrated_thresholds).is_file()
         else []
     )
+    if args.calibrated_target_fpr is not None:
+        calibrated = [
+            report
+            for report in calibrated
+            if abs(float(report.get("max_background_fpr", -1.0)) - args.calibrated_target_fpr) <= 1e-12
+        ]
     per_class_calibrated = (
         _load_json(Path(args.per_class_calibrated_thresholds))
         if args.per_class_calibrated_thresholds and Path(args.per_class_calibrated_thresholds).is_file()
@@ -108,6 +114,12 @@ def parse_args() -> argparse.Namespace:
         help="Use calibrated threshold when available, otherwise fallback to run score_thresh.",
     )
     parser.add_argument("--calibrated-thresholds", default=None)
+    parser.add_argument(
+        "--calibrated-target-fpr",
+        type=float,
+        default=None,
+        help="Select this max_background_fpr row when a calibration file contains multiple targets.",
+    )
     parser.add_argument("--per-class-calibrated-thresholds", default=None)
     parser.add_argument("--duration-calibrated-thresholds", default=None)
     parser.add_argument("--batch-size", type=int, default=32)

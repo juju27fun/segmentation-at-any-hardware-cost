@@ -63,22 +63,40 @@ def _load_background_paths(
     split: str,
     repo_root: pathlib.Path | None = None,
 ) -> list[pathlib.Path]:
-    if manifest_path is None or not manifest_path.is_file():
+    if manifest_path is None:
         return []
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f"external background manifest not found: {manifest_path}")
     root = pathlib.Path.cwd() if repo_root is None else pathlib.Path(repo_root)
     paths: list[pathlib.Path] = []
+    unresolved: list[str] = []
+    matched_rows = 0
     with manifest_path.open("r", encoding="utf-8", newline="") as f:
         for row in csv.DictReader(f):
             if row.get("split") != split or row.get("source_kind") != "background":
                 continue
+            matched_rows += 1
             raw = row.get("source_path") or row.get("signal_path") or row.get("path")
             if not raw:
+                unresolved.append("<missing path field>")
                 continue
             path = pathlib.Path(raw)
-            if not path.is_absolute():
-                path = root / path
-            if path.is_file():
-                paths.append(path)
+            candidates = [path] if path.is_absolute() else [root / path]
+            # Registered workspace datasets replaced the historical P0 view.
+            candidates.append(root / "datasets/processed/noise/v1" / path.name)
+            resolved = next((candidate for candidate in candidates if candidate.is_file()), None)
+            if resolved is None:
+                unresolved.append(raw)
+            else:
+                paths.append(resolved)
+    if unresolved:
+        preview = ", ".join(unresolved[:3])
+        raise FileNotFoundError(
+            f"external background manifest has {len(unresolved)}/{matched_rows} "
+            f"unresolved {split!r} rows; examples: {preview}"
+        )
+    if len(set(paths)) != len(paths):
+        raise ValueError(f"external background manifest contains duplicate {split!r} paths")
     return paths
 
 

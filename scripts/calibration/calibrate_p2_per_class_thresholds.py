@@ -140,6 +140,8 @@ def calibrate_run(
     event_aux_score_mode_override: str | None = None,
     event_aux_gate_threshold_override: float | None = None,
     event_class_aux_score_mode_override: str | None = None,
+    background_manifest: pathlib.Path | None = None,
+    repo_root: pathlib.Path | None = None,
 ) -> dict:
     run = json.loads(run_path.read_text(encoding="utf-8"))
     checkpoint = checkpoint_dir / f"{run['run_tag']}_best.pth"
@@ -153,6 +155,8 @@ def calibrate_run(
         event_aux_score_mode_override=event_aux_score_mode_override,
         event_aux_gate_threshold_override=event_aux_gate_threshold_override,
         event_class_aux_score_mode_override=event_class_aux_score_mode_override,
+        background_manifest=background_manifest,
+        repo_root=repo_root,
     )
     test = collect_predictions(
         run,
@@ -163,6 +167,8 @@ def calibrate_run(
         event_aux_score_mode_override=event_aux_score_mode_override,
         event_aux_gate_threshold_override=event_aux_gate_threshold_override,
         event_class_aux_score_mode_override=event_class_aux_score_mode_override,
+        background_manifest=background_manifest,
+        repo_root=repo_root,
     )
     thresholds, val_metrics, status = _choose_thresholds(val, threshold_grid, max_background_fpr)
     test_metrics = _metrics_at(test, thresholds)
@@ -183,6 +189,7 @@ def calibrate_run(
         "chosen_thresholds": {name: float(thresholds[idx]) for idx, name in enumerate(CLASS_NAMES)},
         "val_at_thresholds": val_metrics,
         "test_at_thresholds": test_metrics,
+        "background_manifest": str(background_manifest) if background_manifest else None,
     }
 
 
@@ -289,6 +296,8 @@ def parse_args() -> argparse.Namespace:
         default=None,
     )
     parser.add_argument("--output-prefix", default="per_class_calibrated_thresholds")
+    parser.add_argument("--background-manifest", type=pathlib.Path)
+    parser.add_argument("--repo-root", type=pathlib.Path)
     return parser.parse_args()
 
 
@@ -310,6 +319,8 @@ def main() -> None:
             event_aux_score_mode_override=args.event_aux_score_mode_override,
             event_aux_gate_threshold_override=args.event_aux_gate_threshold_override,
             event_class_aux_score_mode_override=args.event_class_aux_score_mode_override,
+            background_manifest=args.background_manifest,
+            repo_root=args.repo_root,
         )
         for path in _load_runs(runs_dir, run_tags, args.run_tag_regex)
     ]

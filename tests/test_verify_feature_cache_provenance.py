@@ -86,3 +86,22 @@ def test_stale_cache_source_fails_even_when_tensor_shape_is_valid(tmp_path: Path
     assert report["source_label_rows_matched"] == 0
     assert any("provenance mismatch" in error for error in report["errors"])
     assert any("label mismatch" in error for error in report["errors"])
+
+
+def test_relocated_source_passes_only_when_all_labels_match(tmp_path: Path) -> None:
+    stored_source = tmp_path / "stored"
+    relocated_source = tmp_path / "relocated"
+    cache = tmp_path / "cache"
+    make_source(stored_source, "1 0.5 0.1\n")
+    make_source(relocated_source, "1 0.5000000 0.1000000\n")
+    make_cache(cache, stored_source, "1 0.5 0.1\n")
+
+    report = load_module().verify(
+        cache,
+        expected_source=relocated_source,
+        allow_source_relocation=True,
+    )
+
+    assert report["status"] == "pass"
+    assert report["source_label_rows_matched"] == report["source_label_rows_checked"] == 1
+    assert any("provenance relocation" in warning for warning in report["warnings"])

@@ -2,11 +2,16 @@
 
 Date: 2026-07-07
 
-Reference data convention for future P2 work:
-`datasets/processed/particles2snr-f-dual-clean-c1-yolo-3class/v1`
-is the source of truth, while training and gate runs should consume derived
-P2 feature caches such as `datasets/interim/segmentation-at-any-hardware-cost/p2_c1_multimodal_dual_clean_candidate_v0`
-and `datasets/interim/segmentation-at-any-hardware-cost/p2_c1_multimodal_dual_clean_candidate_gate_v0`.
+Status: retained negative evidence. Its proposed detector follow-up was
+subsequently audited in `docs/P2_FCOS_LONG_EVENT_ASSIGNMENT_AUDIT.md`; active
+work is now limited by `docs/P2_FINALIZATION_PLAN.md`.
+
+Historical data convention for the experiments in this note used the old
+`particles2snr-f-dual-clean-c1-yolo-3class@v1` registration and its derived
+caches. Final corrected evidence instead uses
+`particles2snr-f-dual-clean-c1-yolo-4class@v1`, where `unclear` is registered
+but masked from known-class classification. Do not mix metrics across these
+registrations.
 The augmentation results below are retained as historical negative evidence;
 generated caches and checkpoints from non-reference datasets can be removed.
 
@@ -137,11 +142,12 @@ augmentation coverage limitation.
 | Long-event sampling | Seed-specific improvement only. | Sampling alone does not fix long-event representation/assignment. |
 | Mild long-event stretch | Regressed fixed-FPR metrics. | Current long augmentation is not the missing mechanism. |
 
-## Next Direction
+## Historical Follow-up Considered
 
-Do not run another augmentation evidence gate yet.
+At the time of this postmortem, another augmentation evidence gate was not
+recommended.
 
-The next useful experiment should inspect and modify the detector path for
+The proposed follow-up was to inspect and modify the detector path for
 very-long events:
 
 - FCOS positive assignment for long intervals;
@@ -151,7 +157,7 @@ very-long events:
 - an eventness objective that improves recall without suppressive score
   multiplication.
 
-Promotion should require the same fixed-FPR rule:
+The proposed promotion rule was the same fixed-FPR rule:
 
 - background FPR <= 0.05 for every seed;
 - higher mAP@0.5;

@@ -2,6 +2,11 @@
 
 Date: 2026-06-30
 
+Status: historical. Its FPR 0.05 and proof-threshold policy predates the
+corrected dual-clean annotation comparison. Active final selection follows
+`docs/P2_FINALIZATION_PLAN.md`, with FPR 0.10 as the primary paper-facing
+operating point. Keep this document as the record of the earlier gate.
+
 This gate decides whether P2 is ready for expensive proof training. It must be
 completed before launching 50 or 100 epoch runs.
 

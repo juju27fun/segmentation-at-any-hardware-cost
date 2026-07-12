@@ -20,7 +20,6 @@ HARD_AUGMENTATION_CONFIG="${HARD_AUGMENTATION_CONFIG:-}"
 HARD_AUGMENTATION_VARIANTS_PER_SAMPLE="${HARD_AUGMENTATION_VARIANTS_PER_SAMPLE:-0}"
 HARD_AUGMENTATION_SEED="${HARD_AUGMENTATION_SEED:-42}"
 MPLCONFIGDIR="${MPLCONFIGDIR:-/tmp/matplotlib-p2-gate}"
-export PYTHONPATH=.
 export MPLCONFIGDIR
 
 mkdir -p "$GATE_DIR" "$OUTPUT_DIR" "$MPLCONFIGDIR"
@@ -47,13 +46,13 @@ EOF
 fi
 
 echo "[gate] strict source preflight: sanity"
-PYTHONPATH=P1 "$PYTHON_BIN" -m detseg.preflight_data_gate \
+"$PYTHON_BIN" -m detseg.preflight_data_gate \
   --data-dir "$SANITY_SOURCE" \
   --mode strict \
   --json-out "$GATE_DIR/source_v3_preflight.json"
 
 echo "[gate] strict source preflight: hard C1"
-PYTHONPATH=P1 "$PYTHON_BIN" -m detseg.preflight_data_gate \
+"$PYTHON_BIN" -m detseg.preflight_data_gate \
   --data-dir "$HARD_SOURCE" \
   --mode strict \
   --json-out "$GATE_DIR/source_c1_preflight.json"

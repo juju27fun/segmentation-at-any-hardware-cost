@@ -2,6 +2,11 @@
 
 Date: 2026-07-06
 
+Status: historical and superseded for active work by
+`docs/P2_FINALIZATION_PLAN.md`. Retain this document as the augmentation design
+and experiment record; do not launch new augmentation work from its proposed
+ladder.
+
 This document tracks the P2 data augmentation work for 1D self-mixing signals.
 It is both an implementation roadmap and an experiment log. Each augmentation
 theme should get its own implementation plan before code changes, then its
@@ -686,12 +691,12 @@ Decision rule:
 - promote only if mean mAP@0.5, recall, and seed gap improve without FPR
   regression.
 
-### Stage 4 - Evidence Gate
+### Stage 4 - Evidence Gate (Historical Reproduction)
 
 Before the full gate, run the required GPU preflight:
 
 ```bash
-PYTHONPATH=. .venv/bin/python segmentation-at-any-hardware-cost/scripts/audit/check_gpu_access.py --require-cuda
+.venv/bin/python segmentation-at-any-hardware-cost/scripts/audit/check_gpu_access.py --require-cuda
 ```
 
 Then run from the repository root:
@@ -882,18 +887,18 @@ Implemented first pass (2026-07-06):
 - The negative-result narrative and plots are summarized in
   `docs/P2_AUGMENTATION_NEGATIVE_RESULTS.md`.
 
-Current reference policy: new P2 cache builds should use
-`datasets/processed/particles2snr-f-dual-clean-c1-yolo-3class/v1`
-as the hard C1 source. Training should use the derived P2 feature cache
-`datasets/interim/segmentation-at-any-hardware-cost/p2_c1_multimodal_dual_clean_candidate_v0`; evidence-gate runs should
-use `datasets/interim/segmentation-at-any-hardware-cost/p2_c1_multimodal_dual_clean_candidate_gate_v0`. The old
-gain-composition caches and results above are historical failed evidence, not
-active defaults.
+Historical convention: the experiments in this section used the old
+`particles2snr-f-dual-clean-c1-yolo-3class@v1` registration and its derived
+caches. The finalized corrected factorial used
+`particles2snr-f-dual-clean-c1-yolo-4class@v1`, with `unclear` masked from
+known-class scoring, and ended with no eligible candidate. The old
+gain-composition paths below are reproduction records, not active defaults or
+instructions for a new cache build.
 
-Example promoted candidate cache:
+Historical candidate-cache reproduction command (not promoted):
 
 ```bash
-PYTHONPATH=. .venv/bin/python segmentation-at-any-hardware-cost/scripts/data/build_feature_cache.py \
+.venv/bin/python segmentation-at-any-hardware-cost/scripts/data/build_feature_cache.py \
   --source datasets/processed/particles2snr-f-dual-clean-c1-yolo-3class/v1 \
   --output datasets/interim/segmentation-at-any-hardware-cost/p2_c1_dual_clean_stage3_gain_composition_strong \
   --config segmentation-at-any-hardware-cost/configs/p2_v0_tcn_fcos_multimodal.yaml \
