@@ -15,16 +15,14 @@ def main() -> None:
     parser.add_argument("--audit-dir", type=Path, required=True)
     parser.add_argument("--product-calibration", type=Path, required=True)
     parser.add_argument("--raw-calibration", type=Path, required=True)
-    parser.add_argument("--raw-stress-calibration", type=Path)
+    parser.add_argument("--event-sample-rows", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
     report = build_report(
         read_csv(args.audit_dir / "collapse_event_rows.csv"),
-        read_csv(args.audit_dir / "background_event_rows.csv"),
+        read_csv(args.event_sample_rows),
         json.loads(args.product_calibration.read_text(encoding="utf-8")),
         json.loads(args.raw_calibration.read_text(encoding="utf-8")),
-        json.loads(args.raw_stress_calibration.read_text(encoding="utf-8"))
-        if args.raw_stress_calibration else None,
     )
     write_report(report, args.output_dir)
     print(json.dumps({"status": report["status"], "conclusion": report["conclusion"]}))

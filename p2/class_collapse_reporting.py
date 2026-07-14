@@ -323,8 +323,11 @@ def build_background_report(background_rows: list[dict[str, Any]]) -> dict[str, 
         rows = [row for row in background_rows if row["run_tag"] == run_tag]
         standard = [row for row in rows if row["population"] == "standard"]
         external = [row for row in rows if row["population"] == "external"]
-        if len(standard) != 425 or len(external) != 305:
-            errors.append(f"{run_tag}: standard={len(standard)} external={len(external)}")
+        if len(standard) != 425 or external:
+            errors.append(
+                f"{run_tag}: standard={len(standard)} external={len(external)}; "
+                "external rows require a separately verified content-disjoint pool"
+            )
         fp = sum(_bool(row["false_positive"]) for row in rows)
         by_run.append(
             {
@@ -378,13 +381,13 @@ def write_background_outputs(report: dict[str, Any], background_rows: list[dict[
     write_csv(output_dir / "background_failures_by_category.csv", report["by_category"])
     write_csv(output_dir / "background_failures_aggregate.csv", report["aggregate_by_population_category"])
     (output_dir / "background_failure_analysis.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    lines = ["# P2 Background Failure Analysis", "", f"Status: **{report['status']}**", "", "The corrected audit contains 425 standard and 305 external no-event samples per run. All twelve corrected point estimates and Wilson upper bounds pass 0.10. The original Wilson failures were artifacts of omitted external rows, not a marginal-versus-high-confidence score mechanism.", "", "| Run | FP / 730 | Point FPR | Wilson95 high |", "|---|---:|---:|---:|"]
+    lines = ["# P2 Background Failure Analysis", "", f"Status: **{report['status']}**", "", "The active audit uses the 425 canonical held-out no-event rows only. Any additional population must first pass content-identity disjointness checks.", "", "| Run | FP / N | Point FPR | Wilson95 high |", "|---|---:|---:|---:|"]
     for row in report["by_run"]:
         lines.append(f"| {row['run_tag']} | {row['false_positive_samples']} / {row['background_samples']} | {row['point_fpr']:.3f} | {row['wilson95_high']:.3f} |")
     lines.extend(["", "## Aggregate Source Breakdown", "", "| Population | Category | Run-sample rows | FP rows | FP share |", "|---|---|---:|---:|---:|"])
     for row in report["aggregate_by_population_category"]:
         lines.append(f"| {row['population']} | {row['background_category']} | {row['run_sample_rows']} | {row['false_positive_rows']} | {row['false_positive_share']:.3f} |")
-    lines.extend(["", "External rows are test-only and do not participate in training, validation, or threshold selection. Most corrected false-positive rows arise from nominally unlabeled particle-source test files in the standard population, not from the external noise set."])
+    lines.extend(["", "No independent external-background population is claimed by this analysis."])
     (output_dir / "BACKGROUND_FAILURE_ANALYSIS.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     figure_dir = output_dir / "figures"

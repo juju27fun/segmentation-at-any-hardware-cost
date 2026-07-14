@@ -77,7 +77,7 @@ def build(factorial_dir: Path, paper_summary: Path, provenance_audit: Path) -> d
         },
         "supported_claim": (
             "On the corrected dual-clean annotations, none of the four raw-input objective variants met the "
-            "preregistered three-seed eligibility gate: every variant exhibited known-class collapse and every "
+            "predeclared internal three-seed eligibility gate: every variant exhibited known-class collapse and every "
             "variant violated at least one external-background Wilson bound at target FPR 0.10."
         ),
         "unsupported_claims": [

@@ -87,38 +87,12 @@ def candidate_count_rows(event_rows: list[dict[str, str]]) -> list[dict[str, Any
     return output
 
 
-def _external_fpr(
-    background_rows: list[dict[str, str]],
-    run_tag: str,
-    thresholds: dict[str, float],
-    *,
-    raw: bool,
-) -> tuple[int, int]:
-    rows = [
-        row for row in background_rows
-        if row["run_tag"] == run_tag and row["population"] == "external"
-    ]
-    suffix = "_raw" if raw else ""
-    fp = sum(
-        any(
-            float(row[f"class_{cid}_max{suffix}_score"]) >= float(thresholds[class_name])
-            for cid, class_name in enumerate(CLASS_NAMES)
-        )
-        for row in rows
-    )
-    return fp, len(rows)
-
-
 def policy_rows(
     reports: list[dict[str, Any]],
-    background_rows: list[dict[str, str]],
     *,
     policy: str,
-    raw: bool,
-    stress_reports: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     output = []
-    stress_by_run = {str(row["run_tag"]): row for row in (stress_reports or [])}
     for report in reports:
         run_tag = str(report["run_tag"])
         variant, seed = _variant_seed(run_tag)
@@ -126,21 +100,8 @@ def policy_rows(
         test = report["test_at_thresholds"]
         aps = {name: float(test["per_class_AP@0.5"][name]) for name in CLASS_NAMES}
         recalls = {name: float(test["per_class_recall@0.5"][name]) for name in CLASS_NAMES}
-        external_fp, external_n = _external_fpr(background_rows, run_tag, thresholds, raw=raw)
         standard_fp = int(test["background_fp_samples"])
         standard_n = int(test["background_samples"])
-        stress = stress_by_run.get(run_tag)
-        if stress:
-            stress_test = stress["test_at_thresholds"]
-            combined_fp = int(stress_test["background_fp_samples"])
-            combined_n = int(stress_test["background_samples"])
-            external_fp = combined_fp - standard_fp
-            external_n = combined_n - standard_n
-            if external_fp < 0 or external_n < 0:
-                raise ValueError(f"invalid standard/stress background nesting for {run_tag}")
-        else:
-            combined_fp = standard_fp + external_fp
-            combined_n = standard_n + external_n
         collapsed = [name for name in CLASS_NAMES if aps[name] <= 0.01]
         output.append(
             {
@@ -163,13 +124,7 @@ def policy_rows(
                 "standard_background_fp": standard_fp,
                 "standard_background_n": standard_n,
                 "standard_background_fpr": standard_fp / standard_n,
-                "external_background_fp": external_fp,
-                "external_background_n": external_n,
-                "external_background_fpr": external_fp / external_n,
-                "combined_background_fp": combined_fp,
-                "combined_background_n": combined_n,
-                "combined_background_fpr": combined_fp / combined_n,
-                "combined_background_wilson95_high": wilson_upper(combined_fp, combined_n),
+                "standard_background_wilson95_high": wilson_upper(standard_fp, standard_n),
                 "collapsed_classes_ap_le_001": ",".join(collapsed),
                 "collapse_free": not collapsed,
             }
@@ -194,9 +149,9 @@ def aggregate_policy_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "min_test_AP_any_class_seed": min(
                     row[f"test_AP_{name}"] for row in items for name in CLASS_NAMES
                 ),
-                "max_combined_background_fpr": max(row["combined_background_fpr"] for row in items),
-                "max_combined_background_wilson95_high": max(
-                    row["combined_background_wilson95_high"] for row in items
+                "max_standard_background_fpr": max(row["standard_background_fpr"] for row in items),
+                "max_standard_background_wilson95_high": max(
+                    row["standard_background_wilson95_high"] for row in items
                 ),
                 "collapse_free_seeds": sum(bool(row["collapse_free"]) for row in items),
                 "all_seeds_collapse_free": all(bool(row["collapse_free"]) for row in items),
@@ -205,29 +160,33 @@ def aggregate_policy_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return output
 
 
-def event_head_rows(
-    event_rows: list[dict[str, str]], background_rows: list[dict[str, str]]
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+def _auroc(positives: list[float], negatives: list[float]) -> float:
+    pos = np.asarray(positives)[:, None]
+    neg = np.asarray(negatives)[None, :]
+    return float(np.mean(pos > neg) + 0.5 * np.mean(pos == neg))
+
+
+def event_head_rows(event_sample_rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     curves = []
     summaries = []
-    for run_tag in sorted({row["run_tag"] for row in event_rows}):
+    for run_tag in sorted({str(row["run_tag"]) for row in event_sample_rows}):
         variant, seed = _variant_seed(run_tag)
         if variant not in EVENT_VARIANTS:
             continue
-        positives_by_sample = {
-            row["sample_id"]: float(row["event_probability"])
-            for row in event_rows
-            if row["run_tag"] == run_tag and row["event_probability"]
-        }
+        run_rows = [row for row in event_sample_rows if row["run_tag"] == run_tag]
+        positives = [float(row["event_probability"]) for row in run_rows if _bool(row["has_event"])]
         negatives = [
             float(row["event_probability"])
-            for row in background_rows
-            if row["run_tag"] == run_tag and row["event_probability"]
+            for row in run_rows
+            if not _bool(row["has_event"])
         ]
-        positives = list(positives_by_sample.values())
-        pos = np.asarray(positives)[:, None]
-        neg = np.asarray(negatives)[None, :]
-        auc = float(np.mean(pos > neg) + 0.5 * np.mean(pos == neg))
+        strict_negatives = [
+            float(row["event_probability"])
+            for row in run_rows
+            if not _bool(row["has_event"]) and _bool(row["strict_content_disjoint_background"])
+        ]
+        auc = _auroc(positives, negatives)
+        strict_auc = _auroc(positives, strict_negatives)
         for threshold in (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9):
             fp = sum(score >= threshold for score in negatives)
             curves.append(
@@ -238,9 +197,11 @@ def event_head_rows(
                     "threshold": threshold,
                     "positive_samples": len(positives),
                     "background_samples": len(negatives),
+                    "strict_background_samples": len(strict_negatives),
                     "event_sample_sensitivity": sum(score >= threshold for score in positives) / len(positives),
                     "background_fpr": fp / len(negatives),
                     "background_wilson95_high": wilson_upper(fp, len(negatives)),
+                    "strict_background_fpr": sum(score >= threshold for score in strict_negatives) / len(strict_negatives),
                 }
             )
         summaries.append(
@@ -250,7 +211,9 @@ def event_head_rows(
                 "seed": seed,
                 "positive_samples": len(positives),
                 "background_samples": len(negatives),
+                "strict_background_samples": len(strict_negatives),
                 "event_head_sample_auroc": auc,
+                "strict_event_head_sample_auroc": strict_auc,
             }
         )
     return curves, summaries
@@ -258,29 +221,22 @@ def event_head_rows(
 
 def build_report(
     event_rows: list[dict[str, str]],
-    background_rows: list[dict[str, str]],
+    event_sample_rows: list[dict[str, Any]],
     product_reports: list[dict[str, Any]],
     raw_reports: list[dict[str, Any]],
-    raw_stress_reports: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    product = policy_rows(product_reports, background_rows, policy="validation_per_class_product", raw=False)
-    raw = policy_rows(
-        raw_reports,
-        background_rows,
-        policy="validation_per_class_raw",
-        raw=True,
-        stress_reports=raw_stress_reports,
-    )
+    product = policy_rows(product_reports, policy="validation_per_class_product")
+    raw = policy_rows(raw_reports, policy="validation_per_class_raw")
     policies = product + raw
     coverage = candidate_coverage_rows(event_rows)
-    head_curves, head_summaries = event_head_rows(event_rows, background_rows)
+    head_curves, head_summaries = event_head_rows(event_sample_rows)
     all_row = next(row for row in coverage if row["class_name"] == "all")
     two_um = next(row for row in coverage if row["class_name"] == "2um")
     return {
         "schema_version": 1,
         "status": "pass",
         "event_rows": len(event_rows),
-        "background_rows": len(background_rows),
+        "event_sample_rows": len(event_sample_rows),
         "candidate_coverage": coverage,
         "candidate_counts": candidate_count_rows(event_rows),
         "policy_rows": policies,
@@ -332,17 +288,17 @@ def write_report(report: dict[str, Any], output_dir: Path) -> None:
         "",
         "## Recovery policies",
         "",
-        "| Policy | Variant | Mean mAP | Mean AP 2um | Minimum class/seed AP | Max combined FPR | Max Wilson95 | Collapse-free seeds |",
+        "| Policy | Variant | Mean mAP | Mean AP 2um | Minimum class/seed AP | Max test FPR | Max Wilson95 | Collapse-free seeds |",
         "|---|---|---:|---:|---:|---:|---:|---:|",
     ]
     for row in aggregates:
         lines.append(
-            f"| {row['policy']} | {row['variant']} | {row['mean_test_mAP_050']:.3f} | {row['mean_test_AP_2um']:.3f} | {row['min_test_AP_any_class_seed']:.3f} | {row['max_combined_background_fpr']:.3f} | {row['max_combined_background_wilson95_high']:.3f} | {row['collapse_free_seeds']}/{row['seeds']} |"
+            f"| {row['policy']} | {row['variant']} | {row['mean_test_mAP_050']:.3f} | {row['mean_test_AP_2um']:.3f} | {row['min_test_AP_any_class_seed']:.3f} | {row['max_standard_background_fpr']:.3f} | {row['max_standard_background_wilson95_high']:.3f} | {row['collapse_free_seeds']}/{row['seeds']} |"
         )
     lines += [
         "",
         "## Scope",
         "",
-        "Per-class thresholds were selected on validation under the original point-FPR constraint and evaluated on test. They are diagnostic and do not replace the preregistered global operating point. Event-head-only results are sample-level discrimination diagnostics and are not localization recall. No test-set threshold tuning or training was performed.",
+        "Per-class thresholds were selected on validation under the original point-FPR constraint and evaluated on the canonical test rows. They are diagnostic and do not replace the predeclared global operating point. Event-head-only results are sample-level discrimination diagnostics and are not localization recall. No test-set threshold tuning or training was performed.",
     ]
     (output_dir / "WRITING_FREEZE_DECISION.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

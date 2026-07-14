@@ -1,9 +1,14 @@
 # P2 Paper Evidence Index
 
+> **Superseded index (2026-07-13).** This map predates the content-identity
+> audit. Its external-background and `n=730` guidance is withdrawn. Start from
+> `P2_COMPLETE_STUDY_REPORT.md` and
+> `artifacts/segmentation-at-any-hardware-cost/p2_writing_freeze_corrected_20260713`;
+> use this file only to locate historical inputs cited by that report.
+
 Date: 2026-07-12
 
-Status: authoritative map of paper-facing P2 evidence. The original bundle is
-immutable. Gate A supersedes only its external-background results and claims.
+Status: historical evidence map, superseded for paper-facing selection.
 
 Artifact root:
 `artifacts/segmentation-at-any-hardware-cost/p2_final_objective_factorial_e10`

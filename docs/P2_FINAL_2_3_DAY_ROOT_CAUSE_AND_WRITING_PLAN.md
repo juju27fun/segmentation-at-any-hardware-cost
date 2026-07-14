@@ -1,5 +1,12 @@
 # P2 Final 2-3 Day Root-Cause and Writing Plan
 
+> **Historical protocol notice (2026-07-13).** The content-identity audit
+> supersedes every external-background and `n=730` claim in this executed plan.
+> Use `P2_COMPLETE_STUDY_REPORT.md` and
+> `artifacts/segmentation-at-any-hardware-cost/p2_writing_freeze_corrected_20260713`
+> for publication. The frozen-checkpoint root-cause work remains part of the
+> valid audit history where the complete report retains it.
+
 Date: 2026-07-11
 
 Status: executed, then extended by the definitive writing-freeze recovery audit

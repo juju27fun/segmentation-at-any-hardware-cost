@@ -134,7 +134,7 @@ for run_json in "${OUTPUT_DIR}"/runs/*.json; do
     --batch-size "${BATCH_SIZE}"
 done
 
-echo "[p2-final-objective] preregistered selection"
+echo "[p2-final-objective] predeclared internal selection"
 "${PYTHON_BIN}" segmentation-at-any-hardware-cost/scripts/summarization/summarize_p2_finalization.py \
   --runs-dir "${OUTPUT_DIR}/runs" \
   --expected-seeds "${SEEDS}" \

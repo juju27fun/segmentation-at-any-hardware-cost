@@ -1,4 +1,4 @@
-"""Protocol auditing and preregistered selection for the final P2 study."""
+"""Protocol auditing and predeclared internal selection for the final P2 study."""
 
 from __future__ import annotations
 

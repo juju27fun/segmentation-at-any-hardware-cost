@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit and select the preregistered final P2 objective matrix."""
+"""Audit and select the predeclared internal P2 objective matrix."""
 
 from __future__ import annotations
 

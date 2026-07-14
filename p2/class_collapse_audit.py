@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+import re
 from collections import Counter, defaultdict
 from dataclasses import asdict
 from pathlib import Path
@@ -16,6 +17,7 @@ import torch
 from torch.utils.data import DataLoader
 
 from p2.dataset import P2MultimodalDataset, p2_collate
+from p2.background_identity import assert_external_backgrounds_disjoint, resolve_registered_source_roots
 from p2.finalization import parse_variant_seed
 from p2.modeling import build_model, select_channels
 from p2.post_decode_audit import (
@@ -39,6 +41,36 @@ ERROR_CATEGORIES = (
     "no_prediction",
 )
 FIXED_THRESHOLDS = (0.01, 0.05, 0.10, 0.20)
+
+
+def parse_audit_variant_seed(run_tag: str) -> tuple[str, int] | None:
+    """Recognize final-factorial and retained representation checkpoints."""
+    parsed = parse_variant_seed(run_tag)
+    if parsed is not None:
+        return parsed
+    match = re.search(r"abl_c1_raw_hilbert_stft_s(?P<seed>\d+)$", run_tag)
+    if match:
+        return "raw_hilbert_stft", int(match.group("seed"))
+    return None
+
+
+def resolve_audit_data_root(raw_path: str | Path, repo_root: Path) -> Path:
+    """Resolve retained remote run paths through the current workspace cache root."""
+    path = Path(raw_path)
+    candidates = (
+        path,
+        repo_root / path,
+        repo_root
+        / "datasets/interim/segmentation-at-any-hardware-cost"
+        / path.name,
+    )
+    for candidate in candidates:
+        if candidate.is_dir():
+            return candidate
+    raise FileNotFoundError(
+        f"could not resolve P2 audit cache {raw_path!s}; checked "
+        + ", ".join(str(candidate) for candidate in candidates)
+    )
 
 
 def is_background_target(target: torch.Tensor) -> bool:
@@ -79,7 +111,7 @@ def classify_event(
     *,
     score_field: str = "aux_score",
 ) -> tuple[str, Candidate | None, float]:
-    """Assign one exclusive category using the preregistered priority order."""
+    """Assign one exclusive category using the predeclared priority order."""
     candidates = list(candidates)
     if not candidates:
         return "no_prediction", None, 0.0
@@ -255,7 +287,7 @@ def audit_checkpoint(
     run: dict[str, Any],
     checkpoint: Path,
     frozen_threshold: float,
-    external_manifest: Path,
+    external_manifest: Path | None,
     repo_root: Path,
     low_score: float = 0.01,
     batch_size: int = 32,
@@ -263,11 +295,11 @@ def audit_checkpoint(
     topk_per_level: int = 200,
     max_per_signal: int = 100,
 ) -> dict[str, Any]:
-    parsed = parse_variant_seed(str(run["run_tag"]))
+    parsed = parse_audit_variant_seed(str(run["run_tag"]))
     if parsed is None:
         raise ValueError(f"unrecognized final run tag: {run['run_tag']}")
     variant, seed = parsed
-    data_root = Path(run["dataset"])
+    data_root = resolve_audit_data_root(str(run["dataset"]), repo_root)
     channel_indices, channels = select_channels(data_root, ",".join(run["channels"]))
     dataset = P2MultimodalDataset(data_root, "test", channel_indices=channel_indices)
     sample_features, _, _ = dataset[0]
@@ -279,11 +311,17 @@ def audit_checkpoint(
     event_mode = str(run.get("event_aux_score_mode", "none"))
     event_gate = float(run.get("event_aux_gate_threshold", 0.5))
     event_rows: list[dict[str, Any]] = []
+    event_sample_rows: list[dict[str, Any]] = []
     background_rows: list[dict[str, Any]] = []
 
-    def decode_batch(features: torch.Tensor) -> list[dict[str, list[Candidate]]]:
+    def decode_batch(features: torch.Tensor) -> tuple[list[dict[str, list[Candidate]]], list[float | None]]:
         out = model(features.to(device))
-        return decode_fcos_debug(
+        event_probs: list[float | None] = (
+            [float(value) for value in torch.sigmoid(out["event_logits"]).detach().cpu().tolist()]
+            if "event_logits" in out
+            else [None] * int(features.shape[0])
+        )
+        decoded = decode_fcos_debug(
             out,
             strides=tuple(int(value) for value in model.strides),
             input_length=input_length,
@@ -295,17 +333,36 @@ def audit_checkpoint(
             event_aux_score_mode=event_mode,
             event_aux_gate_threshold=event_gate,
         )
+        return decoded, event_probs
 
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=False, num_workers=0, collate_fn=p2_collate)
     sample_offset = 0
     with torch.no_grad():
         for features, targets, metas in loader:
-            decoded = decode_batch(features)
-            for batch_index, (target, meta, stages) in enumerate(zip(targets, metas, decoded)):
+            decoded, event_probs = decode_batch(features)
+            for batch_index, (target, meta, stages, event_prob) in enumerate(
+                zip(targets, metas, decoded, event_probs)
+            ):
                 sample_index = sample_offset + batch_index
                 sample_id = str(meta.get("id") or Path(str(meta.get("feature_path") or sample_index)).stem)
                 gts = _target_to_gts(target, input_length, sample_index, sample_id, "test", meta, (1000.0, 1500.0, 2000.0))
                 candidates = stages["post_aux"]
+                if len(target) or event_prob is not None:
+                    known_event = any(0 <= int(row[0].item()) < 3 for row in target)
+                    event_sample_rows.append(
+                        {
+                            "run_tag": str(run["run_tag"]),
+                            "variant": variant,
+                            "seed": seed,
+                            "sample_id": sample_id,
+                            "source_kind": meta.get("source_kind"),
+                            "has_event": len(target) > 0,
+                            "has_known_event": known_event,
+                            "unclear_only": len(target) > 0 and not known_event,
+                            "event_probability": event_prob,
+                            "strict_content_disjoint_background": False,
+                        }
+                    )
                 for gt in gts:
                     event_rows.append(
                         event_row(
@@ -336,9 +393,16 @@ def audit_checkpoint(
             sample_offset += len(targets)
 
         external_paths = _load_background_paths(external_manifest, "test", repo_root)
+        if external_paths:
+            source_root, noise_root = resolve_registered_source_roots(data_root, repo_root)
+            assert_external_backgrounds_disjoint(data_root, source_root, noise_root, external_paths)
+        if external_manifest is not None:
+            manifest_rows = csv.DictReader(external_manifest.open("r", encoding="utf-8", newline=""))
+        else:
+            manifest_rows = []
         manifest_by_name = {
             Path(row.get("source_path") or row.get("signal_path") or row.get("path") or "").name: row
-            for row in csv.DictReader(external_manifest.open("r", encoding="utf-8", newline=""))
+            for row in manifest_rows
             if row.get("split") == "test" and row.get("source_kind") == "background"
         }
         external = P2BackgroundSignalDataset(external_paths, data_root=data_root, channel_indices=channel_indices)
@@ -371,7 +435,9 @@ def audit_checkpoint(
         "event_aux_score_mode": event_mode,
         "channels": channels,
         "event_rows": event_rows,
+        "event_sample_rows": event_sample_rows,
         "background_rows": background_rows,
+        "external_backgrounds_included": bool(external_paths),
     }
 
 
@@ -391,8 +457,11 @@ def _quantiles(values: Iterable[float]) -> dict[str, float | int | None]:
     }
 
 
-def summarize_audits(reports: list[dict[str, Any]]) -> dict[str, Any]:
+def summarize_audits(
+    reports: list[dict[str, Any]], *, expected_runs: int = 12
+) -> dict[str, Any]:
     event_rows = [row for report in reports for row in report["event_rows"]]
+    event_sample_rows = [row for report in reports for row in report.get("event_sample_rows", [])]
     background_rows = [row for report in reports for row in report["background_rows"]]
     run_summaries = []
     threshold_rows = []
@@ -473,9 +542,15 @@ def summarize_audits(reports: list[dict[str, Any]]) -> dict[str, Any]:
             }
         )
     return {
-        "status": "pass" if len(reports) == 12 and all(len(report["event_rows"]) == 383 and len(report["background_rows"]) == 730 for report in reports) else "fail",
+        "status": "pass" if len(reports) == expected_runs and all(
+            len(report["event_rows"]) == 383
+            and len(report["background_rows"]) == (730 if report.get("external_backgrounds_included") else 425)
+            for report in reports
+        ) else "fail",
+        "expected_runs": expected_runs,
         "reports": len(reports),
         "event_rows": event_rows,
+        "event_sample_rows": event_sample_rows,
         "background_rows": background_rows,
         "run_summaries": run_summaries,
         "variant_summaries": variant_summaries,

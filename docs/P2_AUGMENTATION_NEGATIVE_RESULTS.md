@@ -78,7 +78,8 @@ acceptance.
 
 The full evidence gate rejected `gain_composition_strong`.
 
-![Evidence gate failures](augmentation_postmortem_assets/evidence_gate_failures.png)
+The historical standalone evidence-gate image was not retained. The numerical
+gate outcomes below are the preserved evidence; do not cite a missing figure.
 
 What passed:
 

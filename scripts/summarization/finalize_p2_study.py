@@ -189,12 +189,12 @@ def build_decision(
     )
     if disposition == "accept_final_candidate":
         supported_claim = (
-            "On the exact shared dual-clean annotations and at the preregistered FPR 0.10 operating point, "
+            "On the exact shared dual-clean annotations and at the predeclared FPR 0.10 operating point, "
             "the selected raw-input TCN+FCOS P2 pipeline provides the reported five-seed quality/latency tradeoff."
         )
     else:
         supported_claim = (
-            "On the exact shared dual-clean annotations and at the preregistered FPR 0.10 operating point, "
+            "On the exact shared dual-clean annotations and at the predeclared FPR 0.10 operating point, "
             "the five-seed confirmation supports only a bounded P2 reference result because the frozen diagnostic "
             "gate detected class collapse; no strong positive P2 claim is retained."
         )

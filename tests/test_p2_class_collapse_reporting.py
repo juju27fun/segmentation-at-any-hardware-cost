@@ -35,7 +35,7 @@ def test_representative_selection_is_deterministic_and_bounded() -> None:
     assert len({row["run_tag"] for row in first}) == 5
 
 
-def test_background_report_requires_425_plus_305_per_run() -> None:
+def test_background_report_rejects_overlapping_external_population() -> None:
     rows = []
     for population, count in (("standard", 425), ("external", 305)):
         for index in range(count):
@@ -55,7 +55,8 @@ def test_background_report_requires_425_plus_305_per_run() -> None:
     assert report["status"] == "fail"  # Complete matrix requires 12 runs.
     assert report["by_run"][0]["background_samples"] == 730
     assert report["by_run"][0]["false_positive_samples"] == 20
-    assert not report["errors"]
+    assert report["errors"]
+    assert "external=305" in report["errors"][0]
 
 
 def test_root_cause_fails_closed_on_incomplete_counts(tmp_path: Path) -> None:

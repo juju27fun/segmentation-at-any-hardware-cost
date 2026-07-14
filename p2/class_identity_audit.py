@@ -14,6 +14,7 @@ import torch
 import yaml
 
 from p2.cache import KNOWN_NAMES
+from p2.background_identity import audit_background_identity, resolve_registered_source_roots
 from p2.dataset import P2MultimodalDataset, load_label_file
 from p2.diagnostics import CLASS_NAMES
 from p2.modeling import build_model, event_class_targets, event_targets
@@ -274,6 +275,21 @@ def audit_runs(
     resolved_external = _load_background_paths(external_manifest, "test", factorial_root.parents[2])
     if len(resolved_external) != len(external_rows):
         errors.append(f"resolved external backgrounds {len(resolved_external)}/{len(external_rows)}")
+    source_root, noise_root = resolve_registered_source_roots(
+        canonical_cache, factorial_root.parents[2]
+    )
+    background_identity = audit_background_identity(
+        canonical_cache,
+        source_root,
+        noise_root,
+        resolved_external,
+    )
+    if not background_identity["external"]["disjoint"]:
+        errors.append(
+            "external background content overlaps the cache: "
+            f"{background_identity['external']['content_overlap_rows']}/"
+            f"{background_identity['external']['rows']} rows"
+        )
     # A declared stress report must include all external rows, never merely record the manifest path.
     inclusion_rows = []
     for item in sorted(standard_by_key):
@@ -289,6 +305,7 @@ def audit_runs(
         "run_matrix": run_rows,
         "threshold_identity": threshold_rows,
         "external_background_policy": {"rows": len(external_rows), "resolved": len(resolved_external), "test_only": external_policy_ok},
+        "background_content_identity": background_identity,
         "stress_calibration": str(stress_path),
         "external_background_inclusion": inclusion_rows,
         "errors": errors,
@@ -323,6 +340,7 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"- Deterministic traces: {len(data['traces'])}; failures: {sum(row['status'] != 'pass' for row in data['traces'])}.",
             f"- Run/checkpoint strict loads: {sum(row['status'] == 'pass' for row in runs['run_matrix'])}/{len(runs['run_matrix'])}.",
             f"- External test-only rows resolved: {runs['external_background_policy']['resolved']}/{runs['external_background_policy']['rows']}.",
+            f"- External rows content-disjoint from cache: {runs['background_content_identity']['external']['disjoint']}.",
             "",
             "## Errors",
             "",

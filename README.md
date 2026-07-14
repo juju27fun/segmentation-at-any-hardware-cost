@@ -6,10 +6,13 @@ summarization,experiments}/`.
 
 P2 is finalized with disposition `reject_no_eligible_candidate_at_gate2`.
 None of the four corrected raw-input objective variants passed the
-preregistered three-seed class-stability gate, so five-seed confirmation was
-not authorized and no final P2 candidate is retained. A Gate-A audit found and
-repaired an external-background path-resolution defect: all corrected cells
-pass the FPR and Wilson gates, but all remain ineligible due to class collapse.
+predeclared three-seed class-stability gate, so five-seed confirmation was not
+authorized and no final P2 candidate is retained. A publication audit found
+that the purported 305-row external-background pool overlaps cache training,
+validation, and test data; that population and the 730 denominator are
+withdrawn. On 425 canonical held-out backgrounds, 11/12 checkpoints pass point
+FPR and 4/12 pass the Wilson-upper gate. A content-disjoint sensitivity set of
+402 backgrounds yields 11/12 and 3/12 passes, respectively.
 The final frozen-checkpoint audit finds abundant localized low-score candidates,
 but a validation-selected recovery experiment shows that neither per-class
 thresholds nor raw class scoring rescues known-class AP. The definitive
@@ -19,14 +22,20 @@ threshold-only defect.
 
 Definitive evidence:
 
+- `docs/P2_COMPLETE_STUDY_REPORT.md`
+- Corrected publication freeze:
+  `../artifacts/segmentation-at-any-hardware-cost/p2_writing_freeze_corrected_20260713/`
+- Corrected publication assets:
+  `../artifacts/segmentation-at-any-hardware-cost/p2_manuscript_assets_corrected_20260713/`
 - `../artifacts/segmentation-at-any-hardware-cost/p2_final_objective_factorial_e10/final_analysis/FINAL_DECISION.md`
 - `../artifacts/segmentation-at-any-hardware-cost/p2_final_objective_factorial_e10/final_analysis/FINAL_EVIDENCE_AUDIT.md`
 - `docs/P2_FINALIZATION_EXECUTION_LOG.md`
 - `docs/P2_PAPER_EVIDENCE_INDEX.md`
 - `docs/P2_GATE_A_CORRECTNESS_AUDIT.md`
-- Historical threshold-decomposition input:
+- Superseded historical threshold-decomposition input:
   `../artifacts/segmentation-at-any-hardware-cost/p2_final_class_collapse_audit_20260712/ROOT_CAUSE_DECISION.md`
-- `../artifacts/segmentation-at-any-hardware-cost/p2_writing_freeze_20260712/ROOT_CAUSE_DECISION.md`
+- Superseded 2026-07-12 writing freeze:
+  `../artifacts/segmentation-at-any-hardware-cost/p2_writing_freeze_20260712/ROOT_CAUSE_DECISION.md`
 - `docs/P2_WRITING_FREEZE.md`
 
 The final 2-3 day correctness, root-cause, and writing package is complete.

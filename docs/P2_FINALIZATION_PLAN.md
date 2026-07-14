@@ -1,5 +1,11 @@
 # P2 Finalization Plan
 
+> **Historical protocol notice (2026-07-13).** The content-identity audit
+> supersedes every external-background and `n=730` claim in this record. Use
+> `P2_COMPLETE_STUDY_REPORT.md` and
+> `artifacts/segmentation-at-any-hardware-cost/p2_writing_freeze_corrected_20260713`
+> for publication. The plan remains useful only as the preregistered chronology.
+
 Date: 2026-07-11
 
 Final status: completed with disposition

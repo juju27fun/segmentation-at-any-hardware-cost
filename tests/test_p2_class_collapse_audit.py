@@ -2,8 +2,78 @@ from __future__ import annotations
 
 import torch
 
-from p2.class_collapse_audit import ERROR_CATEGORIES, classify_event, event_row, is_background_target
+from p2.class_collapse_audit import (
+    ERROR_CATEGORIES,
+    classify_event,
+    event_row,
+    is_background_target,
+    parse_audit_variant_seed,
+    resolve_audit_data_root,
+    summarize_audits,
+)
 from p2.post_decode_audit import Candidate, GroundTruth
+
+
+def test_audit_parser_accepts_retained_representation_checkpoint() -> None:
+    assert parse_audit_variant_seed(
+        "tcn1d-fcos-p2-seed42-abl_c1_raw_hilbert_stft_s42"
+    ) == ("raw_hilbert_stft", 42)
+
+
+def test_audit_cache_resolves_retained_remote_path_by_registered_basename(
+    tmp_path,
+) -> None:
+    cache = (
+        tmp_path
+        / "datasets/interim/segmentation-at-any-hardware-cost"
+        / "p2_cache_v1"
+    )
+    cache.mkdir(parents=True)
+
+    resolved = resolve_audit_data_root("P2/data/p2_cache_v1", tmp_path)
+
+    assert resolved == cache
+
+
+def test_audit_summary_cardinality_is_explicit() -> None:
+    report = {
+        "run_tag": "representation-seed7",
+        "variant": "raw",
+        "seed": 7,
+        "frozen_threshold": 0.4,
+        "event_rows": [{}] * 383,
+        "event_sample_rows": [],
+        "background_rows": [
+            {
+                "run_tag": "representation-seed7",
+                "population": "standard",
+                "background_category": "particle",
+                "false_positive": False,
+                "max_score": 0.0,
+            }
+        ]
+        * 425,
+        "external_backgrounds_included": False,
+    }
+    for row in report["event_rows"]:
+        row.update(
+            {
+                "error_category": "no_prediction",
+                "variant": "raw",
+                "class_name": "2um",
+                "category_t001": "no_prediction",
+                "category_t005": "no_prediction",
+                "category_t010": "no_prediction",
+                "category_t020": "no_prediction",
+                "max_correct_class_score": 0.0,
+                "max_incorrect_class_score": 0.0,
+                "event_detected_iou050": False,
+                "correct_class_detected_iou050": False,
+            }
+        )
+
+    assert summarize_audits([report], expected_runs=1)["status"] == "pass"
+    assert summarize_audits([report])["status"] == "fail"
 
 
 def _gt(cid: int = 1) -> GroundTruth:

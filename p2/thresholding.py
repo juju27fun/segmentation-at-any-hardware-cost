@@ -17,6 +17,7 @@ ensure_p1_on_path()
 
 from detseg.metrics import decode_fcos_predictions
 from p2.dataset import P2MultimodalDataset, p2_collate
+from p2.background_identity import assert_external_backgrounds_disjoint, resolve_registered_source_roots
 from p2.cache import _config_from_yaml, _load_signal
 from p2.features import compute_features
 from p2.modeling import (
@@ -256,6 +257,14 @@ def _collect_predictions(
                     background_pred_counts.append(len(scores))
         background_paths = _load_background_paths(background_manifest, split, repo_root)
         if background_paths:
+            workspace_root = pathlib.Path.cwd() if repo_root is None else pathlib.Path(repo_root)
+            source_root, noise_root = resolve_registered_source_roots(data_root, workspace_root)
+            assert_external_backgrounds_disjoint(
+                data_root,
+                source_root,
+                noise_root,
+                background_paths,
+            )
             bg_set = P2BackgroundSignalDataset(
                 background_paths,
                 data_root=data_root,

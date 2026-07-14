@@ -1,5 +1,11 @@
 # P2 Finalization Execution Log
 
+> **Historical execution notice (2026-07-13).** The content-identity audit
+> supersedes every external-background and `n=730` claim below, including the
+> 2026-07-12 Gate-A repair. Use `P2_COMPLETE_STUDY_REPORT.md` and
+> `artifacts/segmentation-at-any-hardware-cost/p2_writing_freeze_corrected_20260713`
+> for publication; this file remains the chronological audit trail.
+
 Started: 2026-07-11
 
 Plan: `docs/P2_FINALIZATION_PLAN.md`

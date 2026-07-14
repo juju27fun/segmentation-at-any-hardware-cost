@@ -1,5 +1,11 @@
 # P2 Experiment Log
 
+> **Historical log notice (2026-07-13).** The content-identity audit supersedes
+> every external-background and `n=730` claim below. Use
+> `P2_COMPLETE_STUDY_REPORT.md` and
+> `artifacts/segmentation-at-any-hardware-cost/p2_writing_freeze_corrected_20260713`
+> for publication; this file is retained only as the experiment chronology.
+
 Status: finalized. The corrected objective factorial produced no eligible
 candidate due to class collapse, so the preregistered five-seed confirmation
 was not authorized. Gate A later repaired the external-background evaluation;

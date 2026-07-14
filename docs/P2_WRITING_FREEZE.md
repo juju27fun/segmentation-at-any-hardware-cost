@@ -1,8 +1,14 @@
 # P2 Writing Freeze
 
+> **Superseded freeze (2026-07-13).** This 2026-07-12 handoff is preserved for
+> audit history, but all external-background and `n=730` claims are withdrawn.
+> The no-candidate decision remains unchanged. Use `P2_COMPLETE_STUDY_REPORT.md`
+> and `artifacts/segmentation-at-any-hardware-cost/p2_writing_freeze_corrected_20260713`
+> for every publication claim and table.
+
 Date: 2026-07-12
 
-Status: definitive study closure and writing handoff.
+Status: historical study closure; superseded for publication evidence.
 
 ## Decision
 

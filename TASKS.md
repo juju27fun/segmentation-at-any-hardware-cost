@@ -1,5 +1,13 @@
 # P2 Study Status
 
+> **Superseded publication evidence (2026-07-13).** The candidate-selection
+> closure remains valid, but the statement below that an external-background
+> evaluation passed is withdrawn. The 305 rows were the cache noise pool, not
+> independent external data. Use
+> [`docs/P2_COMPLETE_STUDY_REPORT.md`](docs/P2_COMPLETE_STUDY_REPORT.md) and the
+> corrected 425-row canonical / 402-background content-disjoint analyses for
+> every current claim. The historical body is preserved for audit provenance.
+
 Status: closed for candidate selection on 2026-07-11.
 
 The definitive disposition is `reject_no_eligible_candidate_at_gate2`. None of

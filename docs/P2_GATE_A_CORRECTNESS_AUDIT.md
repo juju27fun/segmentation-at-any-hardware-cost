@@ -1,5 +1,11 @@
 # P2 Gate-A Correctness Audit and Corrected Conclusion
 
+> **Superseded correction (2026-07-13).** Gate A fixed path loading but did not
+> test content identity. All 305 purported external rows overlap the cache noise
+> pool, so every external-background and `n=730` conclusion below is withdrawn.
+> The authoritative replacement is `P2_COMPLETE_STUDY_REPORT.md` backed by
+> `artifacts/segmentation-at-any-hardware-cost/p2_writing_freeze_corrected_20260713`.
+
 Date: 2026-07-12
 
 Status: complete. This record supersedes the external-background portions of

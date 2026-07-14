@@ -13,14 +13,21 @@ from p2.class_collapse_audit import audit_checkpoint, json_safe, summarize_audit
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--factorial-root", type=Path, required=True)
-    parser.add_argument("--corrected-stress-calibration", type=Path, required=True)
-    parser.add_argument("--external-background-manifest", type=Path, required=True)
+    parser.add_argument(
+        "--calibration",
+        "--corrected-stress-calibration",
+        dest="calibration",
+        type=Path,
+        required=True,
+    )
+    parser.add_argument("--external-background-manifest", type=Path)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--repo-root", type=Path, default=Path.cwd())
     parser.add_argument("--target-fpr", type=float, default=0.10)
     parser.add_argument("--low-score", type=float, default=0.01)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--run-tag", action="append", default=[])
+    parser.add_argument("--expected-run-count", type=int, default=12)
     return parser.parse_args()
 
 
@@ -29,7 +36,7 @@ def main() -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     partial_dir = args.output_dir / "per_run"
     partial_dir.mkdir(parents=True, exist_ok=True)
-    calibrations = json.loads(args.corrected_stress_calibration.read_text(encoding="utf-8"))
+    calibrations = json.loads(args.calibration.read_text(encoding="utf-8"))
     thresholds = {
         str(row["run_tag"]): float(row["chosen_threshold"])
         for row in calibrations
@@ -60,8 +67,9 @@ def main() -> None:
         reports.append(report)
         print(json.dumps({"run_tag": run_tag, "events": len(report["event_rows"]), "backgrounds": len(report["background_rows"])}), flush=True)
 
-    summary = summarize_audits(reports)
+    summary = summarize_audits(reports, expected_runs=args.expected_run_count)
     write_csv(args.output_dir / "collapse_event_rows.csv", summary["event_rows"])
+    write_csv(args.output_dir / "event_sample_rows.csv", summary["event_sample_rows"])
     write_csv(args.output_dir / "background_event_rows.csv", summary["background_rows"])
     write_csv(args.output_dir / "collapse_summary_by_run.csv", summary["run_summaries"])
     write_csv(args.output_dir / "collapse_summary_by_variant.csv", summary["variant_summaries"])
@@ -69,7 +77,11 @@ def main() -> None:
     write_csv(args.output_dir / "threshold_class_recall.csv", summary["threshold_rows"])
     write_csv(args.output_dir / "background_score_quantiles.csv", summary["background_quantiles"])
     write_csv(args.output_dir / "event_vs_class_detection.csv", summary["event_vs_class"])
-    compact = {key: value for key, value in summary.items() if key not in {"event_rows", "background_rows"}}
+    compact = {
+        key: value
+        for key, value in summary.items()
+        if key not in {"event_rows", "event_sample_rows", "background_rows"}
+    }
     (args.output_dir / "class_collapse_raw_summary.json").write_text(
         json.dumps(json_safe(compact), indent=2) + "\n",
         encoding="utf-8",
