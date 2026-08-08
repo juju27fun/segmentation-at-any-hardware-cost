@@ -1,15 +1,15 @@
-# Segmentation at Any Hardware Cost agent context
+# P2 compact detection contract
 
-- Treat this as an independent nested repository and obey the workspace-root
-  `AGENTS.md`.
-- Put reusable code in `p2/` and CLIs in the existing grouped `scripts/`
-  directories. Do not restore the deleted flat root commands.
-- Import `detseg` and `p0` as installed packages; do not manipulate `sys.path`.
-- Read registered inputs from `datasets/processed`, write regenerable feature
-  caches to `datasets/interim/segmentation-at-any-hardware-cost`, and write run
-  evidence to `artifacts/segmentation-at-any-hardware-cost`.
-- Never create project-local `data/`, `results/`, caches, or virtualenvs.
+- If `../workspace-repos.lock` exists, read `../AGENTS.md` first; Git roots do
+  not inherit parent instructions.
+- P2 is frozen as `reject_no_eligible_candidate_at_gate2`. No new training,
+  five-seed confirmation, or historical roadmap unless the user explicitly
+  authorizes the documented correctness-defect branch.
+- Put reusable code in `p2/` and CLIs in grouped `scripts/`. Import installed
+  `detseg` and `p0`; never restore flat commands or inject paths.
+- Consume registered inputs, write regenerable features to
+  `datasets/interim/segmentation-at-any-hardware-cost/` and manifested evidence
+  to `artifacts/segmentation-at-any-hardware-cost/`. No local data, results,
+  caches, venvs, or training smoke by default.
 - Verify with `.venv/bin/python -m pytest -q segmentation-at-any-hardware-cost/tests`
-  and the smallest applicable cache/training smoke.
-- Remote jobs are controlled by `orchestration/pfcalcul/`; read the workspace
-  current-state and runbook before submission or synchronization.
+  and source-only checks. Use root pfcalcul orchestration and read its runbook.
